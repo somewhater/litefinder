@@ -4,6 +4,7 @@ LiteFinder.exe
 *.zip
 *.pdb
 *.obj
+dist/
 
 # Local developer artifacts
 shots/
