@@ -1,0 +1,16 @@
+# Build output
+LiteFinder.exe
+*.exe
+*.zip
+*.pdb
+*.obj
+
+# Local developer artifacts
+shots/
+tools/
+_uitest/
+*.user
+*.log
+.vs/
+bin/
+obj/
