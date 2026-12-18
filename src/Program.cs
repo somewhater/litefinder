@@ -5,6 +5,30 @@ using System.Windows.Forms;
 
 namespace LiteFinder
 {
+    // Optional diagnostic log. Set LITEFINDER_TRACE to a file path to record
+    // window, focus and file-system probe events while reproducing a problem.
+    internal static class Trace
+    {
+        private static readonly object Gate = new object();
+        private static readonly string LogPath = Environment.GetEnvironmentVariable("LITEFINDER_TRACE");
+
+        public static void Write(string message)
+        {
+            if (string.IsNullOrEmpty(LogPath)) return;
+            try
+            {
+                lock (Gate)
+                {
+                    File.AppendAllText(LogPath,
+                        DateTime.Now.ToString("HH:mm:ss.fff") + " " + message + Environment.NewLine);
+                }
+            }
+            catch
+            {
+            }
+        }
+    }
+
     internal static class Program
     {
         private const string MutexName = "Local\\LiteFinder.SingleInstance";

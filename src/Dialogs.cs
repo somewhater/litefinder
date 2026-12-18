@@ -169,6 +169,9 @@ namespace LiteFinder
             DoubleBuffered = true;
             AutoScaleMode = AutoScaleMode.None;
             Text = title;
+            // A safety prompt must never open behind another window, where it
+            // would leave the main window looking frozen.
+            TopMost = true;
             Size = new Size(Px(430), Px(210));
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);

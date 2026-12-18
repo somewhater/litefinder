@@ -40,12 +40,44 @@ namespace LiteFinder
             get { return true; }
         }
 
-        public void ShowAt(Rectangle workingArea, int size, int margin)
+        // Screen-space rectangle of the badge in physical pixels.
+        public Rectangle ScreenRect
         {
+            get { return IsHandleCreated ? Native.GetWindowRectangle(Handle) : Rectangle.Empty; }
+        }
+
+        // Anchors the badge just above the notification area of the taskbar,
+        // on whichever monitor hosts the taskbar.
+        public void ShowNearTray()
+        {
+            Native.TrayPlacement placement = Native.GetTrayPlacement();
+            float scale = placement.Scale <= 0f ? 1f : placement.Scale;
+            int size = Math.Max(30, (int)Math.Round(42f * scale));
+            int margin = Math.Max(6, (int)Math.Round(10f * scale));
+            Rectangle work = placement.WorkArea;
+            Rectangle tray = placement.TrayRect;
+
+            int x;
+            int y;
+            if (placement.Horizontal)
+            {
+                bool dockedTop = work.Top > placement.Monitor.Top + 1;
+                x = tray.Right - size - margin;
+                y = dockedTop ? work.Top + margin : work.Bottom - size - margin;
+            }
+            else
+            {
+                bool dockedLeft = work.Left > placement.Monitor.Left + 1;
+                x = dockedLeft ? work.Left + margin : work.Right - size - margin;
+                y = tray.Bottom - size - margin;
+            }
+            if (x < work.Left) x = work.Left;
+            if (y < work.Top) y = work.Top;
+            if (x + size > work.Right) x = work.Right - size;
+            if (y + size > work.Bottom) y = work.Bottom - size;
+
             MinimumSize = new Size(1, 1);
             Size = new Size(size, size);
-            int x = workingArea.Right - size - margin;
-            int y = workingArea.Bottom - size - margin;
             Location = new Point(x, y);
             if (!Visible) Show();
             SetWindowPos(Handle, HwndTopmost, x, y, size, size, SwpNoActivate | SwpShowWindow);
@@ -97,9 +129,16 @@ namespace LiteFinder
             }
         }
 
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            Trace.Write("badge mouse down " + e.Button);
+        }
+
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            Trace.Write("badge mouse up " + e.Button);
             if (e.Button == MouseButtons.Left)
             {
                 if (RestoreRequested != null) RestoreRequested(this, EventArgs.Empty);

@@ -2,6 +2,22 @@
 
 All notable changes to LiteFinder are documented here.
 
+## [2.0.1] - 2026-12-18
+
+### Fixed
+
+- Maximizing on a monitor other than the primary one placed the window off-screen, where it could only be closed from Task Manager. The maximized position is now computed relative to the work area of the monitor being maximized.
+- The saved maximized state is restored on the correct monitor at startup.
+- A window that ends up off-screen (disconnected monitor, stale position) is brought back onto a visible monitor when the display layout changes or the app is reactivated.
+- Unreachable network locations no longer freeze the window. Directory existence checks, change-notification startup and typed address resolution now run off the UI thread; network folders are refreshed by polling instead of change notifications.
+- Clicking the address bar no longer re-enters focus logic: the inline editor ends cleanly, and a slow or unreachable location no longer leaves an empty bar and a frozen window.
+- The tray menu opens next to the floating badge and is clamped to the monitor that hosts it, instead of appearing far away on scaled or multi-monitor desktops.
+- The floating tray badge is anchored to the taskbar notification area.
+- A stale drag state could turn a later click into an unintended window move.
+- Context menus release their window after closing.
+- English dates no longer follow the OS locale (zh-CN systems showed `12月 4`).
+- The Recycle Bin confirmation always shows on top, so it cannot leave the window waiting behind another one.
+
 ## [2.0.0] - 2026-12-04
 
 ### Added

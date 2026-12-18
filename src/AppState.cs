@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Web.Script.Serialization;
@@ -354,6 +355,30 @@ namespace LiteFinder
             }
         }
 
+        // True for locations whose existence check may block for a long time
+        // when they are unreachable: UNC shares and mapped or unknown drives.
+        public static bool IsSlowProbe(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            try
+            {
+                string root = Path.GetPathRoot(path);
+                if (string.IsNullOrEmpty(root)) return false;
+                if (root.StartsWith(@"\\", StringComparison.Ordinal) ||
+                    root.StartsWith("//", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+                DriveType type = new DriveInfo(root).DriveType;
+                return type == DriveType.Network || type == DriveType.Unknown ||
+                       type == DriveType.NoRootDirectory;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static bool Contains(string parent, string child)
         {
             if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(child)) return false;
@@ -386,19 +411,19 @@ namespace LiteFinder
         {
             DateTime now = DateTime.Now;
             DateTime today = now.Date;
-            if (value.Date == today)
+            if (L.Chinese)
             {
-                return L.T("Today ", "今天 ") + value.ToString("HH:mm");
+                if (value.Date == today) return "今天 " + value.ToString("HH:mm");
+                if (value.Date == today.AddDays(-1)) return "昨天 " + value.ToString("HH:mm");
+                if (value.Year == now.Year) return value.ToString("M月d日 HH:mm");
+                return value.ToString("yyyy/M/d");
             }
-            if (value.Date == today.AddDays(-1))
-            {
-                return L.T("Yesterday ", "昨天 ") + value.ToString("HH:mm");
-            }
-            if (value.Year == now.Year)
-            {
-                return L.Chinese ? value.ToString("M月d日 HH:mm") : value.ToString("MMM d HH:mm");
-            }
-            return L.Chinese ? value.ToString("yyyy/M/d") : value.ToString("MMM d, yyyy");
+            // English output must not follow the OS locale (zh-CN would print "12月 4").
+            string time = value.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (value.Date == today) return "Today " + time;
+            if (value.Date == today.AddDays(-1)) return "Yesterday " + time;
+            if (value.Year == now.Year) return value.ToString("MMM d", CultureInfo.InvariantCulture) + " " + time;
+            return value.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
         }
     }
 }

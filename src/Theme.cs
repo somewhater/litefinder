@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -30,16 +31,46 @@ namespace LiteFinder
         public static readonly Font Title;
         public static readonly Font MenuFont;
 
+        private static readonly string Family;
+        private static readonly object ControlFontGate = new object();
+        private static readonly Dictionary<int, Font> ControlFonts = new Dictionary<int, Font>();
+
         static Theme()
         {
-            string family = PickFamily();
-            Body = new Font(family, 9.5f, FontStyle.Regular, GraphicsUnit.Point);
-            BodyBold = new Font(family, 9.5f, FontStyle.Bold, GraphicsUnit.Point);
-            Small = new Font(family, 8.25f, FontStyle.Regular, GraphicsUnit.Point);
-            SmallBold = new Font(family, 8.25f, FontStyle.Bold, GraphicsUnit.Point);
-            Heading = new Font(family, 11f, FontStyle.Bold, GraphicsUnit.Point);
-            Title = new Font(family, 19f, FontStyle.Bold, GraphicsUnit.Point);
-            MenuFont = new Font(family, 9.25f, FontStyle.Regular, GraphicsUnit.Point);
+            Family = PickFamily();
+            Body = new Font(Family, 9.5f, FontStyle.Regular, GraphicsUnit.Point);
+            BodyBold = new Font(Family, 9.5f, FontStyle.Bold, GraphicsUnit.Point);
+            Small = new Font(Family, 8.25f, FontStyle.Regular, GraphicsUnit.Point);
+            SmallBold = new Font(Family, 8.25f, FontStyle.Bold, GraphicsUnit.Point);
+            Heading = new Font(Family, 11f, FontStyle.Bold, GraphicsUnit.Point);
+            Title = new Font(Family, 19f, FontStyle.Bold, GraphicsUnit.Point);
+            MenuFont = new Font(Family, 9.25f, FontStyle.Regular, GraphicsUnit.Point);
+        }
+
+        // Native edit controls render text through GDI, which does not scale
+        // with the monitor's DPI the way GDI+ text does. Give them a font
+        // whose pixel size matches the monitor the window is currently on.
+        public static Font ControlFont(float scale)
+        {
+            if (scale <= 0.1f) scale = 1f;
+            int key = (int)Math.Round(scale * 100f);
+            lock (ControlFontGate)
+            {
+                Font cached;
+                if (ControlFonts.TryGetValue(key, out cached)) return cached;
+            }
+            Font font = new Font(Family, 12.667f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            lock (ControlFontGate)
+            {
+                Font existing;
+                if (ControlFonts.TryGetValue(key, out existing))
+                {
+                    font.Dispose();
+                    return existing;
+                }
+                ControlFonts[key] = font;
+            }
+            return font;
         }
 
         private static string PickFamily()

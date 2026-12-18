@@ -30,6 +30,8 @@ Windows 资源管理器适合临时看一眼，但每天在多个文件夹之间
 - **Windows 原生操作**：真实剪贴板、回收站（先确认）、重命名、属性、打开方式、在资源管理器中显示、PowerShell。
 - **一个窗口，不堆窗口**：围绕工作区操作，不再开一堆资源管理器。
 - **托盘和任务栏**：关闭后收进右下角悬浮图标；再次启动或点固定任务栏图标会唤醒并置顶窗口。
+- **多屏安全**：在所在屏幕上最大化，不会跑到屏幕外；托盘菜单紧贴悬浮图标弹出。
+- **坏路径不卡死**：离线网络共享或断开的驱动器不会拖住窗口。
 - **便携、双语**：单个 `LiteFinder.exe`，默认英文，右上角 `中 / EN` 随时切换。
 - **轻量**：GDI+ 自绘界面，无安装器、无 Electron/WebView、无第三方运行时。
 
@@ -38,7 +40,7 @@ Windows 资源管理器适合临时看一眼，但每天在多个文件夹之间
 从 **[GitHub Releases](https://github.com/somewhater/litefinder/releases)** 获取便携版。
 
 ```text
-LiteFinder-v2.0.0.zip
+LiteFinder-v2.0.1.zip
   LiteFinder.exe
   README.md / README.zh-CN.md
   LICENSE
@@ -53,7 +55,7 @@ LiteFinder-v2.0.0.zip
 .\build.ps1
 ```
 
-需要 Windows、.NET Framework 4.8、PowerShell；不需要 Visual Studio。打包用 `.\package.ps1 -Version 2.0.0`。
+需要 Windows、.NET Framework 4.8、PowerShell；不需要 Visual Studio。打包用 `.\package.ps1 -Version 2.0.1`。
 
 ## 更多
 

@@ -186,9 +186,11 @@ namespace LiteFinder
             base.OnDpiChanged(e);
             UpdateScale();
             MinimumSize = new Size(Px(900), Px(560));
+            ApplyEditFonts();
             _layoutDirty = true;
             UpdateRegion();
             Invalidate();
+            Trace.Write("dpi changed -> " + S);
         }
 
         private int IndexAt(Point point)

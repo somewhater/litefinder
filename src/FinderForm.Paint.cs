@@ -596,7 +596,9 @@ namespace LiteFinder
                         }
                     }
 
-                    bool exists = Directory.Exists(workspace.Path);
+                    // Never touches the file system: a disconnected share must
+                    // not stall painting. PathProbe updates off the UI thread.
+                    bool exists = PathProbe.Exists(workspace.Path);
                     float iconSize = 18f * s;
                     RectangleF iconRect = new RectangleF(row.X + 10f * s, row.Y + (row.Height - iconSize) / 2f,
                         iconSize, iconSize);

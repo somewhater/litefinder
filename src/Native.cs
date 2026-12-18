@@ -28,12 +28,17 @@ namespace LiteFinder
         public const int SW_SHOW = 5;
         public const int SW_RESTORE = 9;
 
-        private static readonly IntPtr HwndTop = IntPtr.Zero;
-        private static readonly IntPtr HwndTopmost = new IntPtr(-1);
-        private static readonly IntPtr HwndNotTopmost = new IntPtr(-2);
+        public const int WM_GETMINMAXINFO = 0x0024;
+        public const int WM_DISPLAYCHANGE = 0x007E;
+        public const uint MonitorDefaultToNearest = 1;
         private const uint SwpNoMove = 0x0002;
-        private const uint SwpNoSize = 0x0001;
+        public const uint SwpNoSize = 0x0001;
         private const uint SwpShowWindow = 0x0040;
+        public const uint SwpNoZOrder = 0x0004;
+        public const uint SwpNoActivate = 0x0010;
+
+        public static readonly IntPtr HwndTopmost = new IntPtr(-1);
+        public static readonly IntPtr HwndNotTopmost = new IntPtr(-2);
 
         public const uint SHGFI_ICON = 0x000000100;
         public const uint SHGFI_LARGEICON = 0x000000000;
@@ -54,6 +59,56 @@ namespace LiteFinder
             public string szDisplayName;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)]
             public string szTypeName;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct POINT
+        {
+            public int X;
+            public int Y;
+
+            public POINT(int x, int y)
+            {
+                X = x;
+                Y = y;
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MONITORINFO
+        {
+            public int cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public uint dwFlags;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public class MINMAXINFO
+        {
+            public POINT ptReserved;
+            public POINT ptMaxSize;
+            public POINT ptMaxPosition;
+            public POINT ptMinTrackSize;
+            public POINT ptMaxTrackSize;
+        }
+
+        public sealed class TrayPlacement
+        {
+            public Rectangle Monitor;
+            public Rectangle WorkArea;
+            public Rectangle TrayRect;
+            public bool Horizontal;
+            public float Scale = 1f;
         }
 
         [DllImport("user32.dll")]
@@ -124,6 +179,152 @@ namespace LiteFinder
             catch
             {
             }
+        }
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr MonitorFromPoint(POINT point, uint flags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr childAfter, string className, string windowTitle);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clipRect, MonitorEnumProc callback, IntPtr data);
+
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+
+        private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr dc, ref RECT monitorRect, IntPtr data);
+
+        public static Rectangle ToRectangle(RECT rect)
+        {
+            return Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+        }
+
+        public static bool TryGetMonitorInfo(IntPtr monitor, out MONITORINFO info)
+        {
+            info = new MONITORINFO();
+            info.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+            return monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info);
+        }
+
+        public static Rectangle GetWindowRectangle(IntPtr hwnd)
+        {
+            RECT rect;
+            if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out rect)) return Rectangle.Empty;
+            return ToRectangle(rect);
+        }
+
+        public static Rectangle WorkAreaAtPoint(int x, int y)
+        {
+            MONITORINFO info;
+            if (TryGetMonitorInfo(MonitorFromPoint(new POINT(x, y), MonitorDefaultToNearest), out info))
+            {
+                return ToRectangle(info.rcWork);
+            }
+            return new Rectangle(0, 0, 1920, 1040);
+        }
+
+        public static Rectangle PrimaryWorkArea()
+        {
+            return WorkAreaAtPoint(0, 0);
+        }
+
+        // Returns the work area of the first monitor on which at least
+        // minVisible x minVisible pixels of rect are displayed, or null when
+        // the rectangle is effectively off-screen.
+        public static Rectangle? FindWorkAreaForRect(Rectangle rect, int minVisible)
+        {
+            Rectangle? found = null;
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate(IntPtr monitor, IntPtr dc, ref RECT monitorRect, IntPtr data)
+            {
+                MONITORINFO info;
+                if (!TryGetMonitorInfo(monitor, out info)) return true;
+                Rectangle work = ToRectangle(info.rcWork);
+                Rectangle intersection = Rectangle.Intersect(work, rect);
+                if (intersection.Width >= minVisible && intersection.Height >= minVisible)
+                {
+                    found = work;
+                    return false;
+                }
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        public static bool IsRectVisible(Rectangle rect, int minVisible)
+        {
+            return FindWorkAreaForRect(rect, minVisible).HasValue;
+        }
+
+        // Locates the notification area of the main taskbar in physical
+        // pixels together with the work area of the monitor that hosts it.
+        public static TrayPlacement GetTrayPlacement()
+        {
+            TrayPlacement placement = new TrayPlacement();
+            placement.Monitor = new Rectangle(0, 0, 1920, 1080);
+            placement.WorkArea = new Rectangle(0, 0, 1920, 1040);
+            placement.TrayRect = Rectangle.Empty;
+
+            IntPtr tray = FindWindow("Shell_TrayWnd", null);
+            IntPtr anchor = tray;
+            if (anchor != IntPtr.Zero)
+            {
+                IntPtr notify = FindWindowEx(anchor, IntPtr.Zero, "TrayNotifyWnd", null);
+                if (notify != IntPtr.Zero) anchor = notify;
+            }
+            if (anchor == IntPtr.Zero)
+            {
+                anchor = FindWindow("Shell_SecondaryTrayWnd", null);
+            }
+
+            IntPtr monitor = MonitorFromPoint(new POINT(0, 0), MonitorDefaultToNearest);
+            if (anchor != IntPtr.Zero)
+            {
+                placement.TrayRect = GetWindowRectangle(anchor);
+                if (placement.TrayRect.Width > 0 && placement.TrayRect.Height > 0)
+                {
+                    monitor = MonitorFromWindow(anchor, MonitorDefaultToNearest);
+                }
+            }
+            if (placement.TrayRect.Width <= 0 || placement.TrayRect.Height <= 0)
+            {
+                placement.TrayRect = Rectangle.Empty;
+            }
+
+            MONITORINFO info;
+            if (TryGetMonitorInfo(monitor, out info))
+            {
+                placement.Monitor = ToRectangle(info.rcMonitor);
+                placement.WorkArea = ToRectangle(info.rcWork);
+                try
+                {
+                    uint dpiX;
+                    uint dpiY;
+                    if (GetDpiForMonitor(monitor, 0, out dpiX, out dpiY) == 0 && dpiX > 0)
+                    {
+                        placement.Scale = dpiX / 96f;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            if (placement.TrayRect.IsEmpty)
+            {
+                placement.TrayRect = new Rectangle(placement.WorkArea.Right - 400, placement.WorkArea.Bottom - 48, 400, 48);
+            }
+            placement.Horizontal = placement.TrayRect.Width >= placement.TrayRect.Height;
+            return placement;
         }
 
         [DllImport("user32.dll")]
@@ -200,7 +401,7 @@ namespace LiteFinder
                 SwpNoMove | SwpNoSize | SwpShowWindow);
             SetWindowPos(hwnd, HwndNotTopmost, 0, 0, 0, 0,
                 SwpNoMove | SwpNoSize | SwpShowWindow);
-            SetWindowPos(hwnd, HwndTop, 0, 0, 0, 0,
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
                 SwpNoMove | SwpNoSize | SwpShowWindow);
 
             uint foregroundProcess;
@@ -305,7 +506,11 @@ namespace LiteFinder
                 dialog.SetTitle(L.T("Choose a workspace folder", "选择工作区文件夹"));
                 dialog.SetOkButtonLabel(L.T("Add to Workspaces", "添加到工作区"));
 
-                if (!string.IsNullOrEmpty(initialFolder) && Directory.Exists(initialFolder))
+                // Probing a network location here would stall the dialog for the
+                // network timeout when it is unreachable, so only local folders
+                // are preselected.
+                if (!string.IsNullOrEmpty(initialFolder) && !Paths.IsSlowProbe(initialFolder) &&
+                    Directory.Exists(initialFolder))
                 {
                     IShellItem folder = null;
                     try

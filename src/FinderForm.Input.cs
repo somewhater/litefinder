@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace LiteFinder
@@ -15,6 +16,24 @@ namespace LiteFinder
                 try
                 {
                     BeginInvoke(new Action(delegate { ShowFromTray(); }));
+                }
+                catch
+                {
+                }
+                return;
+            }
+            if (m.Msg == Native.WM_GETMINMAXINFO)
+            {
+                base.WndProc(ref m);
+                ConstrainMaximizeToWorkArea(ref m);
+                return;
+            }
+            if (m.Msg == Native.WM_DISPLAYCHANGE)
+            {
+                base.WndProc(ref m);
+                try
+                {
+                    BeginInvoke(new Action(EnsureWindowOnScreen));
                 }
                 catch
                 {
@@ -53,11 +72,43 @@ namespace LiteFinder
             base.WndProc(ref m);
         }
 
+        // WM_GETMINMAXINFO reports the maximized position relative to the
+        // top-left of the monitor being maximized, not to the virtual desktop.
+        // Passing absolute coordinates (WinForms does this for MaximizedBounds)
+        // shifts the window by the monitor origin a second time, which hides it
+        // completely on any monitor whose origin is not (0, 0).
+        private void ConstrainMaximizeToWorkArea(ref Message m)
+        {
+            try
+            {
+                Native.MONITORINFO info;
+                if (!IsHandleCreated || !Native.TryGetMonitorInfo(
+                        Native.MonitorFromWindow(Handle, Native.MonitorDefaultToNearest), out info))
+                {
+                    return;
+                }
+                Native.MINMAXINFO mmi = (Native.MINMAXINFO)Marshal.PtrToStructure(m.LParam, typeof(Native.MINMAXINFO));
+                mmi.ptMaxPosition.X = info.rcWork.Left - info.rcMonitor.Left;
+                mmi.ptMaxPosition.Y = info.rcWork.Top - info.rcMonitor.Top;
+                mmi.ptMaxSize.X = info.rcWork.Right - info.rcWork.Left;
+                mmi.ptMaxSize.Y = info.rcWork.Bottom - info.rcWork.Top;
+                Marshal.StructureToPtr(mmi, m.LParam, false);
+            }
+            catch (Exception ex)
+            {
+                Trace.Write("minmax: " + ex.Message);
+            }
+        }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
             EnsureLayout();
             if (_renaming) CancelRename();
+            // Finish the inline address editor before taking focus, so that no
+            // LostFocus handler runs nested inside this click. A click on the
+            // address bar itself simply starts a new edit below.
+            if (_addressEditing) EndAddressEdit(false);
             Focus();
 
             if (e.Button == MouseButtons.Right)
@@ -253,17 +304,31 @@ namespace LiteFinder
             {
                 int dx = Math.Abs(e.X - _dragStart.X);
                 int dy = Math.Abs(e.Y - _dragStart.Y);
-                if (dx > 4 || dy > 4)
+                int threshold = Math.Max(4, Px(4));
+                if (dx > threshold || dy > threshold)
                 {
                     _dragPending = false;
-                    try
+                    // The move loop inside DefWindowProc swallows the mouse-up,
+                    // so nothing may stay in a pressed or captured state after it.
+                    _pressed = null;
+                    _trafficPressed = -1;
+                    _pressedSidebar = -1;
+                    _scrollbarDragging = false;
+                    Capture = false;
+                    if ((MouseButtons & MouseButtons.Left) == MouseButtons.Left)
                     {
-                        Native.ReleaseCapture();
-                        Native.SendMessage(Handle, Native.WM_NCLBUTTONDOWN,
-                            (IntPtr)Native.HTCAPTION, IntPtr.Zero);
-                    }
-                    finally
-                    {
+                        Trace.Write("window drag begin");
+                        try
+                        {
+                            Native.ReleaseCapture();
+                            Native.SendMessage(Handle, Native.WM_NCLBUTTONDOWN,
+                                (IntPtr)Native.HTCAPTION, IntPtr.Zero);
+                        }
+                        finally
+                        {
+                        }
+                        Trace.Write("window drag end");
+                        Invalidate();
                     }
                     return;
                 }
@@ -462,12 +527,15 @@ namespace LiteFinder
             if (WindowState == FormWindowState.Maximized)
             {
                 WindowState = FormWindowState.Normal;
+                EnsureWindowOnScreen();
             }
             else
             {
-                MaximizedBounds = Screen.FromControl(this).WorkingArea;
+                // WM_GETMINMAXINFO supplies the work area of the monitor that
+                // will host the maximized window; no MaximizedBounds needed.
                 WindowState = FormWindowState.Maximized;
             }
+            Trace.Write("toggle maximize -> " + WindowState + " " + Native.GetWindowRectangle(Handle));
             UpdateRegion();
             _layoutDirty = true;
             Invalidate();

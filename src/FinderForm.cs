@@ -21,6 +21,7 @@ namespace LiteFinder
         private bool _suppressShow;
         private bool _ready;
         private bool _handleInitialized;
+        private bool _restoreMaximized;
 
         private AppState _state;
         private List<WorkspaceState> _workspaces = new List<WorkspaceState>();
@@ -60,6 +61,7 @@ namespace LiteFinder
         private Point _dragStart;
 
         private bool _addressEditing;
+        private int _addressResolveVersion;
         private TextBox _addressEdit;
         private bool _renaming;
         private TextBox _renameEdit;
@@ -79,7 +81,10 @@ namespace LiteFinder
         private WinTimer _watchTimer;
         private WinTimer _trayRefreshTimer;
         private WinTimer _topMostTimer;
+        private WinTimer _probeTimer;
         private FileSystemWatcher _watcher;
+        private int _watchRequest;
+        private int _slowPollTicks;
         private string _watchPath;
         private string _toast;
         private DateTime _toastUntil;
@@ -188,6 +193,7 @@ namespace LiteFinder
 
             _state = Store.Load();
             L.Chinese = string.Equals(_state.Language, "zh", StringComparison.OrdinalIgnoreCase);
+            _restoreMaximized = _state.Maximized;
             _sortColumn = string.IsNullOrEmpty(_state.SortColumn) ? "name" : _state.SortColumn;
             _sortAscending = _state.SortAscending;
             _showHidden = _state.ShowHidden;
@@ -223,6 +229,12 @@ namespace LiteFinder
             _topMostTimer.Interval = 1000;
             _topMostTimer.Tick += TopMostTimerTick;
 
+            _probeTimer = new WinTimer();
+            _probeTimer.Interval = 4000;
+            _probeTimer.Tick += ProbeTimerTick;
+
+            PathProbe.Changed += ProbeChanged;
+
             CreateAddressEditor();
             CreateRenameEditor();
             CreateTray();
@@ -233,25 +245,65 @@ namespace LiteFinder
         {
             _trayBadge = new TrayBadgeForm(_windowIcon != null ? _windowIcon : SystemIcons.Application);
             _trayBadge.RestoreRequested += delegate { ShowFromTray(); };
-            _trayBadge.ContextRequested += delegate
+            _trayBadge.ContextRequested += delegate { ShowTrayMenu(); };
+        }
+
+        // The popup is positioned in physical pixels next to the badge and
+        // clamped to the monitor it is on. ToolStripDropDown computes its own
+        // location with the system DPI, which places it far from the pointer
+        // on a mixed-DPI or multi-monitor desktop.
+        private void ShowTrayMenu()
+        {
+            if (_trayMenu == null || _trayBadge == null) return;
+            try
             {
-                try
-                {
-                    _trayMenu.Show(Cursor.Position);
-                }
-                catch
-                {
-                }
-            };
+                Rectangle anchor = _trayBadge.ScreenRect;
+                if (anchor.IsEmpty) anchor = new Rectangle(Cursor.Position.X, Cursor.Position.Y, 1, 1);
+                _trayMenu.Show(anchor.Left, anchor.Top);
+                PlaceDropDown(_trayMenu, anchor);
+            }
+            catch (Exception ex)
+            {
+                Trace.Write("tray menu: " + ex.Message);
+            }
+        }
+
+        private void PlaceDropDown(ToolStripDropDown menu, Rectangle anchor)
+        {
+            if (!menu.IsHandleCreated || anchor.IsEmpty) return;
+            Native.RECT raw;
+            if (!Native.GetWindowRect(menu.Handle, out raw)) return;
+            int width = raw.Right - raw.Left;
+            int height = raw.Bottom - raw.Top;
+            if (width <= 0 || height <= 0) return;
+            Rectangle work = Native.WorkAreaAtPoint(anchor.Left + anchor.Width / 2, anchor.Top + anchor.Height / 2);
+            int gap = Px(6);
+            int x = anchor.Right - width;
+            int y = anchor.Top - height - gap;
+            if (y < work.Top) y = anchor.Bottom + gap;
+            if (x + width > work.Right) x = work.Right - width;
+            if (x < work.Left) x = work.Left;
+            if (y + height > work.Bottom) y = work.Bottom - height;
+            if (y < work.Top) y = work.Top;
+            if (x != raw.Left || y != raw.Top)
+            {
+                Native.SetWindowPos(menu.Handle, IntPtr.Zero, x, y, 0, 0,
+                    Native.SwpNoSize | Native.SwpNoZOrder | Native.SwpNoActivate);
+            }
+            Trace.Write("tray menu placed at " + x + "," + y + " size " + width + "x" + height +
+                " badge " + anchor.ToString());
         }
 
         private void ShowTrayBadge()
         {
             if (_trayBadge == null) return;
-            Screen screen = Screen.PrimaryScreen;
-            if (screen != null)
+            try
             {
-                _trayBadge.ShowAt(screen.WorkingArea, Px(42), Px(14));
+                _trayBadge.ShowNearTray();
+            }
+            catch (Exception ex)
+            {
+                Trace.Write("tray badge: " + ex.Message);
             }
         }
 
@@ -280,12 +332,16 @@ namespace LiteFinder
             _handleInitialized = true;
             UpdateScale();
             MinimumSize = new Size(Px(900), Px(560));
+            ApplyEditFonts();
+            ForceChildHandles();
             ApplyBounds();
             _layoutDirty = true;
             RecalcLayout();
             UpdateRegion();
             _ready = true;
             StartInitialNavigation();
+            RefreshWorkspaceProbes();
+            if (_probeTimer != null) _probeTimer.Start();
             RefreshTrayIcon();
             if (_trayRefreshTimer != null) _trayRefreshTimer.Start();
             if (_startHidden) ShowTrayBadge();
@@ -303,6 +359,14 @@ namespace LiteFinder
                 return;
             }
             HideTrayBadge();
+            Trace.Write("shown -> " + WindowState + " native=" + Native.GetWindowRectangle(Handle));
+            // WinForms shows a form for the first time in its normal state even
+            // when WindowState was set before the handle existed.
+            if (_restoreMaximized)
+            {
+                _restoreMaximized = false;
+                if (WindowState != FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
+            }
             Focus();
             BringToFrontTemporarily();
         }
@@ -355,6 +419,8 @@ namespace LiteFinder
             if (_watchTimer != null) _watchTimer.Dispose();
             if (_trayRefreshTimer != null) _trayRefreshTimer.Dispose();
             if (_topMostTimer != null) _topMostTimer.Dispose();
+            if (_probeTimer != null) _probeTimer.Dispose();
+            PathProbe.Changed -= ProbeChanged;
             if (_toolTip != null) _toolTip.Dispose();
             if (_trayBadge != null) _trayBadge.Dispose();
             if (_trayMenu != null) _trayMenu.Dispose();
@@ -504,6 +570,7 @@ namespace LiteFinder
             if (_notify != null) _notify.Visible = true;
             if (!Visible) Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            EnsureWindowOnScreen();
             Activate();
             BringToFront();
             BringToFrontTemporarily();
@@ -572,9 +639,116 @@ namespace LiteFinder
             _state.Maximized = WindowState == FormWindowState.Maximized;
         }
 
+        // A window can end up entirely off-screen when a monitor is
+        // disconnected or a stale position was restored. Bring it back to the
+        // nearest available work area instead of leaving an unreachable window.
+        private void EnsureWindowOnScreen()
+        {
+            if (IsDisposed || !IsHandleCreated || !Visible) return;
+            if (WindowState == FormWindowState.Minimized) return;
+            try
+            {
+                Rectangle rect = Native.GetWindowRectangle(Handle);
+                if (rect.IsEmpty || Native.IsRectVisible(rect, Math.Max(40, Px(80)))) return;
+                Trace.Write("window off-screen at " + rect + " state " + WindowState);
+
+                bool wasMaximized = WindowState == FormWindowState.Maximized;
+                if (wasMaximized) WindowState = FormWindowState.Normal;
+
+                Rectangle work = Native.PrimaryWorkArea();
+                Rectangle normal = Native.GetWindowRectangle(Handle);
+                int width = Math.Min(normal.Width > 0 ? normal.Width : Px(1180), work.Width);
+                int height = Math.Min(normal.Height > 0 ? normal.Height : Px(760), work.Height);
+                if (width < Px(640)) width = Math.Min(Px(640), work.Width);
+                if (height < Px(420)) height = Math.Min(Px(420), work.Height);
+                Bounds = new Rectangle(work.Left + (work.Width - width) / 2,
+                    work.Top + (work.Height - height) / 2, width, height);
+                if (wasMaximized) WindowState = FormWindowState.Maximized;
+                _layoutDirty = true;
+                Invalidate();
+            }
+            catch (Exception ex)
+            {
+                Trace.Write("ensure on-screen: " + ex.Message);
+            }
+        }
+
+        private void ApplyEditFonts()
+        {
+            try
+            {
+                Font font = Theme.ControlFont(S);
+                if (_addressEdit != null) _addressEdit.Font = font;
+                if (_renameEdit != null) _renameEdit.Font = font;
+            }
+            catch
+            {
+            }
+        }
+
+        private void ForceChildHandles()
+        {
+            // Create the editors' handles up front so that a click never
+            // creates a window inside a mouse event.
+            try
+            {
+                if (_addressEdit != null && _addressEdit.IsHandleCreated == false && !IsDisposed)
+                {
+                    IntPtr addressHandle = _addressEdit.Handle;
+                }
+                if (_renameEdit != null && _renameEdit.IsHandleCreated == false && !IsDisposed)
+                {
+                    IntPtr renameHandle = _renameEdit.Handle;
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void RefreshWorkspaceProbes()
+        {
+            foreach (WorkspaceState workspace in _workspaces)
+            {
+                PathProbe.Refresh(workspace.Path);
+            }
+            if (!string.IsNullOrEmpty(_currentPath)) PathProbe.Refresh(_currentPath);
+        }
+
+        private void ProbeTimerTick(object sender, EventArgs e)
+        {
+            if (_probeTimer != null) _probeTimer.Stop();
+            if (IsDisposed) return;
+            RefreshWorkspaceProbes();
+
+            // Locations that get no change notifications are re-listed periodically.
+            if (!string.IsNullOrEmpty(_currentPath) && !_loading && !_renaming &&
+                Paths.IsSlowProbe(_currentPath) && ++_slowPollTicks >= 2)
+            {
+                _slowPollTicks = 0;
+                Reload();
+            }
+            if (_probeTimer != null) _probeTimer.Start();
+        }
+
+        private void ProbeChanged()
+        {
+            try
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke(new Action(delegate
+                {
+                    if (!IsDisposed) Invalidate();
+                }));
+            }
+            catch
+            {
+            }
+        }
+
         private void ApplyBounds()
         {
-            Rectangle working = Screen.PrimaryScreen.WorkingArea;
+            Rectangle working = Native.PrimaryWorkArea();
             float s = S;
             int defaultW = Math.Min((int)(1180 * s), working.Width - Px(40));
             int defaultH = Math.Min((int)(760 * s), working.Height - Px(40));
@@ -582,25 +756,24 @@ namespace LiteFinder
                 working.X + (working.Width - defaultW) / 2,
                 working.Y + (working.Height - defaultH) / 2,
                 defaultW, defaultH);
+            Rectangle area = working;
 
             if (_state.WinW > 200 && _state.WinH > 160)
             {
                 Rectangle saved = new Rectangle(_state.WinX, _state.WinY, _state.WinW, _state.WinH);
-                bool visible = false;
-                foreach (Screen screen in Screen.AllScreens)
+                Rectangle? visible = Native.FindWorkAreaForRect(saved, Px(80));
+                if (visible.HasValue)
                 {
-                    Rectangle inter = Rectangle.Intersect(screen.WorkingArea, saved);
-                    if (inter.Width >= Px(80) && inter.Height >= Px(80))
-                    {
-                        visible = true;
-                        break;
-                    }
+                    bounds = saved;
+                    area = visible.Value;
                 }
-                if (visible) bounds = saved;
             }
 
-            Screen target = Screen.FromRectangle(bounds);
-            Rectangle area = target.WorkingArea;
+            // When the saved window straddles two monitors, maximize on the
+            // monitor that holds most of it.
+            Rectangle? exact = Native.FindWorkAreaForRect(bounds, Math.Max(1, Math.Min(bounds.Width, bounds.Height) / 2));
+            if (exact.HasValue) area = exact.Value;
+
             int minW = Math.Min(Px(760), area.Width);
             int minH = Math.Min(Px(460), area.Height);
             int width = Math.Max(minW, Math.Min(bounds.Width, area.Width));
@@ -611,19 +784,20 @@ namespace LiteFinder
 
             if (_state.Maximized)
             {
-                MaximizedBounds = area;
                 WindowState = FormWindowState.Maximized;
             }
             else
             {
                 WindowState = FormWindowState.Normal;
             }
+            Trace.Write("apply bounds -> " + WindowState + " state.maximized=" + _state.Maximized +
+                " native=" + (IsHandleCreated ? Native.GetWindowRectangle(Handle).ToString() : "no handle"));
         }
 
         private void StartInitialNavigation()
         {
             string path = null;
-            if (!string.IsNullOrEmpty(_state.ActivePath) && Directory.Exists(_state.ActivePath))
+            if (!string.IsNullOrEmpty(_state.ActivePath) && CanReach(_state.ActivePath))
             {
                 path = Paths.Normalize(_state.ActivePath);
             }
@@ -631,7 +805,7 @@ namespace LiteFinder
             {
                 foreach (WorkspaceState workspace in _workspaces)
                 {
-                    if (Directory.Exists(workspace.Path))
+                    if (CanReach(workspace.Path))
                     {
                         path = workspace.Path;
                         break;
@@ -652,11 +826,12 @@ namespace LiteFinder
         private void NavigateTo(string path, bool addHistory)
         {
             string normalized = Paths.Normalize(path);
-            if (normalized == null || !Directory.Exists(normalized))
+            if (normalized == null || !CanReach(normalized))
             {
                 ShowToast(L.T("Folder not found", "找不到这个文件夹"));
                 return;
             }
+            PathProbe.Refresh(normalized);
 
             if (_addressEditing) EndAddressEdit(false);
             bool changed = !string.Equals(normalized, _currentPath, StringComparison.OrdinalIgnoreCase);
@@ -891,7 +1066,7 @@ namespace LiteFinder
             {
                 foreach (WorkspaceState workspace in _workspaces)
                 {
-                    if (Directory.Exists(workspace.Path))
+                    if (PathProbe.Exists(workspace.Path))
                     {
                         initial = workspace.Path;
                         break;
@@ -907,7 +1082,7 @@ namespace LiteFinder
             foreach (string raw in picked)
             {
                 string path = Paths.Normalize(raw);
-                if (path == null || !Directory.Exists(path)) continue;
+                if (path == null) continue;
                 bool exists = false;
                 foreach (WorkspaceState workspace in _workspaces)
                 {
@@ -945,7 +1120,8 @@ namespace LiteFinder
         private void ActivateWorkspace(WorkspaceState workspace)
         {
             if (workspace == null) return;
-            if (!Directory.Exists(workspace.Path))
+            PathProbe.Refresh(workspace.Path);
+            if (!CanReach(workspace.Path))
             {
                 ShowToast(L.T("This folder no longer exists", "这个文件夹已经不存在了"));
                 return;
@@ -957,6 +1133,7 @@ namespace LiteFinder
         {
             if (workspace == null) return;
             _workspaces.Remove(workspace);
+            PathProbe.Forget(workspace.Path);
             bool affected = _currentPath != null &&
                 (string.Equals(workspace.Path, _currentPath, StringComparison.OrdinalIgnoreCase) ||
                  Paths.Contains(workspace.Path, _currentPath));
@@ -969,7 +1146,7 @@ namespace LiteFinder
                 string next = null;
                 foreach (WorkspaceState candidate in _workspaces)
                 {
-                    if (Directory.Exists(candidate.Path))
+                    if (PathProbe.Exists(candidate.Path))
                     {
                         next = candidate.Path;
                         break;
@@ -1072,13 +1249,26 @@ namespace LiteFinder
                 ShowToast(L.T("Open a workspace first", "先打开一个工作区"));
                 return;
             }
+            if (_addressEdit == null || _addressEdit.IsDisposed) return;
             _addressEditing = true;
             _addressEdit.Text = _currentPath;
+            _addressEdit.Bounds = AddressEditBounds();
             _addressEdit.Visible = true;
             _addressEdit.BringToFront();
             _addressEdit.Focus();
             _addressEdit.SelectAll();
+            Trace.Write("address edit begin, focused=" + _addressEdit.Focused);
             Invalidate();
+        }
+
+        private Rectangle AddressEditBounds()
+        {
+            float s = S;
+            int editX = (int)Math.Round(_addressRect.X + 33f * s);
+            int editW = (int)Math.Round(_addressRect.Width - 33f * s - 42f * s);
+            int editH = Math.Max(16, (int)Math.Round(22f * s));
+            int editY = (int)Math.Round(_addressRect.Y + (_addressRect.Height - editH) / 2f);
+            return new Rectangle(editX, editY, Math.Max(20, editW), editH);
         }
 
         private void EndAddressEdit(bool apply)
@@ -1089,6 +1279,7 @@ namespace LiteFinder
             _addressEdit.Visible = false;
             Focus();
             Invalidate();
+            Trace.Write("address edit end, apply=" + apply + " value=" + value);
             if (!apply) return;
 
             string normalized = Paths.Normalize(value);
@@ -1097,19 +1288,65 @@ namespace LiteFinder
                 ShowToast(L.T("Invalid path", "路径无效"));
                 return;
             }
-            if (Directory.Exists(normalized))
+
+            // Existence is checked off the UI thread: a typed path may point at
+            // an unreachable network location whose probe takes tens of seconds.
+            int version = ++_addressResolveVersion;
+            bool directory = false;
+            bool file = false;
+            Task probe = Task.Factory.StartNew(delegate
             {
-                AddWorkspaceForTypedPath(normalized);
-                NavigateTo(normalized, true);
+                try
+                {
+                    directory = Directory.Exists(normalized);
+                    file = !directory && File.Exists(normalized);
+                }
+                catch
+                {
+                    directory = false;
+                    file = false;
+                }
+            });
+            probe.ContinueWith(delegate
+            {
+                try
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        if (IsDisposed || version != _addressResolveVersion) return;
+                        ApplyResolvedAddress(normalized, directory, file);
+                    }));
+                }
+                catch
+                {
+                }
+            });
+        }
+
+        private void ApplyResolvedAddress(string path, bool directory, bool file)
+        {
+            if (directory)
+            {
+                PathProbe.Refresh(path);
+                AddWorkspaceForTypedPath(path);
+                NavigateTo(path, true);
             }
-            else if (File.Exists(normalized))
+            else if (file)
             {
-                OpenPath(normalized);
+                OpenPath(path);
             }
             else
             {
                 ShowToast(L.T("Path does not exist", "路径不存在"));
             }
+        }
+
+        private bool CanReach(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            // Only cheap, local checks may run on the UI thread.
+            if (Paths.IsSlowProbe(path)) return PathProbe.Exists(path);
+            return Directory.Exists(path);
         }
 
         private void AddressEditKeyDown(object sender, KeyEventArgs e)
@@ -1128,7 +1365,20 @@ namespace LiteFinder
 
         private void AddressEditLostFocus(object sender, EventArgs e)
         {
-            if (_addressEditing) EndAddressEdit(false);
+            // Never hide the editor or move focus while WM_KILLFOCUS is being
+            // dispatched: that re-enters WinForms focus logic. Check after the
+            // current message has finished.
+            Trace.Write("address edit lost focus, editing=" + _addressEditing);
+            try
+            {
+                BeginInvoke(new Action(delegate
+                {
+                    if (_addressEditing && _addressEdit != null && !_addressEdit.Focused) EndAddressEdit(false);
+                }));
+            }
+            catch
+            {
+            }
         }
 
         private void CopyAddress()
@@ -1175,7 +1425,7 @@ namespace LiteFinder
         {
             try
             {
-                if (Directory.Exists(path))
+                if (CanReach(path))
                 {
                     Process.Start("explorer.exe", "\"" + path + "\"");
                 }
@@ -1230,41 +1480,80 @@ namespace LiteFinder
         {
             DisposeWatcher();
             if (string.IsNullOrEmpty(path)) return;
-            try
+
+            // Change notifications open a handle on the folder, which blocks
+            // for the network timeout when a share is unreachable. Such
+            // locations are refreshed by polling (see ProbeTimerTick) instead.
+            if (Paths.IsSlowProbe(path)) return;
+
+            int request = _watchRequest;
+            _watchPath = path;
+            // The watcher is created and started off the UI thread: even a
+            // local disk that is spinning up must not stall the window.
+            Task.Factory.StartNew(delegate
             {
-                _watchPath = path;
-                _watcher = new FileSystemWatcher(path);
-                _watcher.IncludeSubdirectories = false;
-                _watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName |
+                FileSystemWatcher watcher = new FileSystemWatcher(path);
+                watcher.IncludeSubdirectories = false;
+                watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName |
                                         NotifyFilters.LastWrite | NotifyFilters.Size |
                                         NotifyFilters.CreationTime | NotifyFilters.Attributes;
-                _watcher.Changed += WatchEvent;
-                _watcher.Created += WatchEvent;
-                _watcher.Deleted += WatchEvent;
-                _watcher.Renamed += WatchRenamed;
-                _watcher.Error += WatchError;
-                _watcher.EnableRaisingEvents = true;
+                watcher.Changed += WatchEvent;
+                watcher.Created += WatchEvent;
+                watcher.Deleted += WatchEvent;
+                watcher.Renamed += WatchRenamed;
+                watcher.Error += WatchError;
+                watcher.EnableRaisingEvents = true;
+                return watcher;
+            }).ContinueWith(delegate(Task<FileSystemWatcher> task)
+            {
+                FileSystemWatcher created =
+                    task.Status == TaskStatus.RanToCompletion ? task.Result : null;
+                try
+                {
+                    BeginInvoke(new Action(delegate { AttachWatcher(request, path, created); }));
+                }
+                catch
+                {
+                    ReleaseWatcher(created);
+                }
+            });
+        }
+
+        private void AttachWatcher(int request, string path, FileSystemWatcher watcher)
+        {
+            if (IsDisposed || watcher == null || request != _watchRequest ||
+                !string.Equals(path, _watchPath, StringComparison.OrdinalIgnoreCase))
+            {
+                ReleaseWatcher(watcher);
+                return;
+            }
+            _watcher = watcher;
+        }
+
+        private static void ReleaseWatcher(FileSystemWatcher watcher)
+        {
+            if (watcher == null) return;
+            try
+            {
+                watcher.EnableRaisingEvents = false;
             }
             catch
             {
-                DisposeWatcher();
+            }
+            try
+            {
+                watcher.Dispose();
+            }
+            catch
+            {
             }
         }
 
         private void DisposeWatcher()
         {
-            if (_watcher != null)
-            {
-                try
-                {
-                    _watcher.EnableRaisingEvents = false;
-                    _watcher.Dispose();
-                }
-                catch
-                {
-                }
-                _watcher = null;
-            }
+            _watchRequest++;
+            ReleaseWatcher(_watcher);
+            _watcher = null;
             _watchPath = null;
         }
 
@@ -1350,7 +1639,7 @@ namespace LiteFinder
             openWith.Enabled = single && !first.IsFolder;
             ToolStripMenuItem reveal = MakeItem(L.T("Show in Explorer", "在资源管理器中显示"), "reveal", delegate { RevealInExplorer(first.FullPath); });
             ToolStripMenuItem shell = MakeItem(L.T("Open in PowerShell", "在 PowerShell 中打开"), "powershell", delegate { FileOps.OpenPowerShell(_currentPath); });
-            shell.Enabled = !string.IsNullOrEmpty(_currentPath) && Directory.Exists(_currentPath);
+            shell.Enabled = !string.IsNullOrEmpty(_currentPath) && CanReach(_currentPath);
 
             ToolStripMenuItem cut = MakeItem(L.T("Cut", "剪切"), "cut", delegate { CopySelected(true); });
             SetShortcut(cut, "Ctrl+X");
@@ -1525,6 +1814,23 @@ namespace LiteFinder
             menu.Opacity = 1.0;
             menu.AllowTransparency = false;
             menu.Items.AddRange(items);
+            // Menus are built per click. Release the window once it has closed;
+            // disposing synchronously inside Closed would run while the drop-down
+            // is still tearing down.
+            menu.Closed += delegate
+            {
+                ContextMenuStrip closing = menu;
+                try
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        try { closing.Dispose(); } catch { }
+                    }));
+                }
+                catch
+                {
+                }
+            };
             StyleMenu(menu);
             return menu;
         }
