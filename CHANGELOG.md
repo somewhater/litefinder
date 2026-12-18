@@ -2,6 +2,12 @@
 
 All notable changes to LiteFinder are documented here.
 
+## [2.0.2] - 2026-12-18
+
+### Changed
+
+- The address bar is shorter: it no longer stretches with the window and is capped at a fixed width, leaving a plain title area next to it for dragging and double-click maximizing. Long paths are shortened with an ellipsis.
+
 ## [2.0.1] - 2026-12-18
 
 ### Fixed

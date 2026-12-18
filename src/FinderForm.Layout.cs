@@ -46,7 +46,11 @@ namespace LiteFinder
 
             float addressX = left + 92f * s;
             float addressRight = trafficStart - 120f * s;
-            float addressWidth = Math.Max(80f * s, addressRight - addressX);
+            // The address bar does not stretch with the window. It is capped so
+            // that the space next to it stays a plain title area for dragging
+            // and double-click maximizing; long paths are shortened with an
+            // ellipsis instead.
+            float addressWidth = Math.Min(Math.Max(80f * s, addressRight - addressX), 460f * s);
             _addressRect = new RectangleF(addressX, 13f * s, addressWidth, 32f * s);
             _addressIconRect = new RectangleF(addressX + 10f * s, 13f * s + 8f * s, 16f * s, 16f * s);
             _copyRect = new RectangleF(_addressRect.Right - 32f * s, 15f * s, 28f * s, 28f * s);
@@ -135,11 +139,7 @@ namespace LiteFinder
 
             if (_addressEdit != null)
             {
-                int editX = (int)Math.Round(_addressRect.X + 33f * s);
-                int editW = (int)Math.Round(_addressRect.Width - 33f * s - 42f * s);
-                int editH = Math.Max(16, (int)Math.Round(22f * s));
-                int editY = (int)Math.Round(_addressRect.Y + (_addressRect.Height - editH) / 2f);
-                _addressEdit.Bounds = new Rectangle(editX, editY, Math.Max(20, editW), editH);
+                _addressEdit.Bounds = AddressEditBounds();
             }
             LayoutRenameEditor();
         }
