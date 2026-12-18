@@ -114,6 +114,7 @@ namespace LiteFinder
             { "hidden", "\uE7B3" },
             { "workspace", "\uE8B7" },
             { "powershell", "\uE756" },
+            { "terminal", "\uE7C4" },
             { "auto", "\uE713" },
             { "exit", "\uE7E8" }
         };
@@ -1638,8 +1639,9 @@ namespace LiteFinder
             ToolStripMenuItem openWith = MakeItem(L.T("Open with…", "打开方式…"), "openWith", delegate { FileOps.OpenWith(first.FullPath); });
             openWith.Enabled = single && !first.IsFolder;
             ToolStripMenuItem reveal = MakeItem(L.T("Show in Explorer", "在资源管理器中显示"), "reveal", delegate { RevealInExplorer(first.FullPath); });
-            ToolStripMenuItem shell = MakeItem(L.T("Open in PowerShell", "在 PowerShell 中打开"), "powershell", delegate { FileOps.OpenPowerShell(_currentPath); });
-            shell.Enabled = !string.IsNullOrEmpty(_currentPath) && CanReach(_currentPath);
+            bool shellAvailable = !string.IsNullOrEmpty(_currentPath) && CanReach(_currentPath);
+            ToolStripMenuItem shell = MakeItem(L.T("Open in Windows PowerShell", "在 Windows PowerShell 中打开"), "powershell", delegate { FileOps.OpenPowerShell(_currentPath); });
+            shell.Enabled = shellAvailable;
 
             ToolStripMenuItem cut = MakeItem(L.T("Cut", "剪切"), "cut", delegate { CopySelected(true); });
             SetShortcut(cut, "Ctrl+X");
@@ -1656,24 +1658,43 @@ namespace LiteFinder
             ToolStripMenuItem refresh = MakeItem(L.T("Refresh", "刷新"), "refresh", delegate { Reload(); });
             SetShortcut(refresh, "F5");
 
-            ContextMenuStrip menu = BuildMenu(new ToolStripItem[]
-            {
-                open, openWith, reveal, shell,
-                new ToolStripSeparator(),
-                cut, copy,
-                new ToolStripSeparator(),
-                delete, rename, properties,
-                new ToolStripSeparator(),
-                copyPath, refresh
-            });
+            List<ToolStripItem> items = new List<ToolStripItem>();
+            items.Add(open);
+            items.Add(openWith);
+            items.Add(reveal);
+            items.Add(shell);
+            AddTerminalItem(items, _currentPath, shellAvailable);
+            items.Add(new ToolStripSeparator());
+            items.Add(cut);
+            items.Add(copy);
+            items.Add(new ToolStripSeparator());
+            items.Add(delete);
+            items.Add(rename);
+            items.Add(properties);
+            items.Add(new ToolStripSeparator());
+            items.Add(copyPath);
+            items.Add(refresh);
+
+            ContextMenuStrip menu = BuildMenu(items.ToArray());
             menu.Show(this, position);
+        }
+
+        // "Open in Terminal": Windows Terminal when installed, otherwise
+        // PowerShell 7 in its own window. Only offered when either exists.
+        private void AddTerminalItem(List<ToolStripItem> items, string path, bool enabled)
+        {
+            if (!FileOps.TerminalAvailable) return;
+            ToolStripMenuItem terminal = MakeItem(L.T("Open in Terminal", "在终端中打开"), "terminal",
+                delegate { FileOps.OpenTerminal(path); });
+            terminal.Enabled = enabled;
+            items.Add(terminal);
         }
 
         private void ShowWorkspaceMenu(WorkspaceState workspace, Point position)
         {
             ToolStripMenuItem open = MakeItem(L.T("Open", "打开"), "open", delegate { ActivateWorkspace(workspace); });
             ToolStripMenuItem reveal = MakeItem(L.T("Show in Explorer", "在资源管理器中显示"), "reveal", delegate { RevealInExplorer(workspace.Path); });
-            ToolStripMenuItem shell = MakeItem(L.T("Open in PowerShell", "在 PowerShell 中打开"), "powershell", delegate { FileOps.OpenPowerShell(workspace.Path); });
+            ToolStripMenuItem shell = MakeItem(L.T("Open in Windows PowerShell", "在 Windows PowerShell 中打开"), "powershell", delegate { FileOps.OpenPowerShell(workspace.Path); });
             ToolStripMenuItem copy = MakeItem(L.T("Copy path", "复制路径"), "copyPath", delegate
             {
                 try
@@ -1687,10 +1708,15 @@ namespace LiteFinder
                 }
             });
             ToolStripMenuItem remove = MakeItem(L.T("Remove from Workspaces", "从工作区移除"), "delete", delegate { RemoveWorkspace(workspace); });
-            ContextMenuStrip menu = BuildMenu(new ToolStripItem[]
-            {
-                open, reveal, shell, copy, new ToolStripSeparator(), remove
-            });
+            List<ToolStripItem> items = new List<ToolStripItem>();
+            items.Add(open);
+            items.Add(reveal);
+            items.Add(shell);
+            AddTerminalItem(items, workspace.Path, true);
+            items.Add(copy);
+            items.Add(new ToolStripSeparator());
+            items.Add(remove);
+            ContextMenuStrip menu = BuildMenu(items.ToArray());
             menu.Show(this, position);
         }
 
@@ -1712,7 +1738,8 @@ namespace LiteFinder
             if (_currentPath != null)
             {
                 items.Add(MakeItem(L.T("Open in Explorer", "在资源管理器中打开"), "reveal", delegate { RevealInExplorer(_currentPath); }));
-                items.Add(MakeItem(L.T("Open in PowerShell", "在 PowerShell 中打开"), "powershell", delegate { FileOps.OpenPowerShell(_currentPath); }));
+                items.Add(MakeItem(L.T("Open in Windows PowerShell", "在 Windows PowerShell 中打开"), "powershell", delegate { FileOps.OpenPowerShell(_currentPath); }));
+                AddTerminalItem(items, _currentPath, true);
                 items.Add(MakeItem(L.T("Copy current path", "复制当前路径"), "copyPath", delegate { CopyAddress(); }));
                 items.Add(new ToolStripSeparator());
             }

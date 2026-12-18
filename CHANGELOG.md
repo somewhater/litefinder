@@ -2,6 +2,12 @@
 
 All notable changes to LiteFinder are documented here.
 
+## [2.0.3] - 2026-12-18
+
+### Added
+
+- "Open in Terminal" in the file, folder, workspace and background context menus: opens Windows Terminal at the current folder, running PowerShell 7 when it is installed and Windows PowerShell otherwise. On a system without Windows Terminal, PowerShell 7 opens in its own window; the item is only offered when either exists. The existing entry is now labelled "Open in Windows PowerShell".
+
 ## [2.0.2] - 2026-12-18
 
 ### Changed

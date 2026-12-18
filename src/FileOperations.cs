@@ -17,6 +17,12 @@ namespace LiteFinder
         private const uint DROPEFFECT_MOVE = 2;
         private const uint DragQueryCount = 0xFFFFFFFF;
 
+        // Discovered once; menu building happens on the UI thread.
+        private static string _powerShell7;
+        private static bool _powerShell7Searched;
+        private static string _windowsTerminal;
+        private static bool _windowsTerminalSearched;
+
         private const uint FO_MOVE = 0x0001;
         private const uint FO_COPY = 0x0002;
         private const uint FO_DELETE = 0x0003;
@@ -337,17 +343,138 @@ namespace LiteFinder
             }
         }
 
+        private static string WindowsPowerShellPath()
+        {
+            string systemRoot = Environment.GetEnvironmentVariable("SystemRoot");
+            string fileName = string.IsNullOrEmpty(systemRoot)
+                ? "powershell.exe"
+                : Path.Combine(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+            if (!File.Exists(fileName)) fileName = "powershell.exe";
+            return fileName;
+        }
+
         public static void OpenPowerShell(string path)
         {
             try
             {
-                if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) return;
-                string systemRoot = Environment.GetEnvironmentVariable("SystemRoot");
-                string fileName = string.IsNullOrEmpty(systemRoot)
-                    ? "powershell.exe"
-                    : Path.Combine(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-                if (!File.Exists(fileName)) fileName = "powershell.exe";
-                ProcessStartInfo info = new ProcessStartInfo(fileName);
+                // Only cheap, local existence checks may run on the UI thread.
+                if (string.IsNullOrEmpty(path) || (!Paths.IsSlowProbe(path) && !Directory.Exists(path))) return;
+                ProcessStartInfo info = new ProcessStartInfo(WindowsPowerShellPath());
+                info.WorkingDirectory = path;
+                info.UseShellExecute = true;
+                Process.Start(info);
+            }
+            catch
+            {
+            }
+        }
+
+        private static string FirstExisting(string[] candidates)
+        {
+            foreach (string candidate in candidates)
+            {
+                try
+                {
+                    if (File.Exists(candidate)) return candidate;
+                }
+                catch
+                {
+                }
+            }
+            return null;
+        }
+
+        private static string FindOnPath(string fileName)
+        {
+            try
+            {
+                string pathVariable = Environment.GetEnvironmentVariable("Path");
+                if (string.IsNullOrEmpty(pathVariable)) return null;
+                foreach (string raw in pathVariable.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string directory = raw.Trim().Trim('"');
+                    if (directory.Length == 0) continue;
+                    try
+                    {
+                        string candidate = Path.Combine(Environment.ExpandEnvironmentVariables(directory), fileName);
+                        if (File.Exists(candidate)) return candidate;
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
+        public static string FindPowerShell7()
+        {
+            if (!_powerShell7Searched)
+            {
+                _powerShell7Searched = true;
+                string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                _powerShell7 = FirstExisting(new string[]
+                {
+                    Path.Combine(programFiles, "PowerShell", "7", "pwsh.exe"),
+                    Path.Combine(programFiles, "PowerShell", "7-preview", "pwsh.exe"),
+                    Path.Combine(localAppData, "Microsoft", "WindowsApps", "pwsh.exe")
+                }) ?? FindOnPath("pwsh.exe");
+            }
+            return _powerShell7;
+        }
+
+        public static string FindWindowsTerminal()
+        {
+            if (!_windowsTerminalSearched)
+            {
+                _windowsTerminalSearched = true;
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                _windowsTerminal = FirstExisting(new string[]
+                {
+                    Path.Combine(localAppData, "Microsoft", "WindowsApps", "wt.exe")
+                }) ?? FindOnPath("wt.exe");
+            }
+            return _windowsTerminal;
+        }
+
+        public static bool TerminalAvailable
+        {
+            get { return FindWindowsTerminal() != null || FindPowerShell7() != null; }
+        }
+
+        // Opens the modern terminal: Windows Terminal when it is installed,
+        // running PowerShell 7 when available and Windows PowerShell otherwise.
+        // On a system without Windows Terminal, PowerShell 7 opens in its own
+        // window. The menu item is only offered when either is present.
+        public static void OpenTerminal(string path)
+        {
+            try
+            {
+                // Only cheap, local existence checks may run on the UI thread.
+                if (string.IsNullOrEmpty(path) || (!Paths.IsSlowProbe(path) && !Directory.Exists(path))) return;
+                string shell = FindPowerShell7();
+                if (shell == null) shell = WindowsPowerShellPath();
+
+                // A trailing backslash would escape the closing quote in the
+                // terminal's command line; "C:\." addresses a drive root safely.
+                string directory = path.EndsWith("\\", StringComparison.Ordinal) ? path + "." : path;
+
+                ProcessStartInfo info;
+                string terminal = FindWindowsTerminal();
+                if (terminal != null)
+                {
+                    info = new ProcessStartInfo(terminal);
+                    info.Arguments = "-d \"" + directory + "\" \"" + shell + "\" -NoLogo";
+                }
+                else
+                {
+                    info = new ProcessStartInfo(shell);
+                    info.Arguments = "-NoLogo";
+                }
                 info.WorkingDirectory = path;
                 info.UseShellExecute = true;
                 Process.Start(info);
