@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -648,10 +649,37 @@ namespace LiteFinder
                 float y = _autoRowRect.Top - 5f * s;
                 g.DrawLine(line, 16f * s, y, _sidebarRect.Width - 16f * s, y);
             }
-            Theme.Text(g, L.T("Launch at startup", "开机自动启动"), Theme.Small, Color.FromArgb(110, 110, 116),
+            Theme.Text(g, L.T("Launch at startup", "开机自动启动"), Theme.Body, Color.FromArgb(96, 96, 102),
                 new RectangleF(20f * s, _autoRowRect.Y, _autoSwitchRect.X - 28f * s, _autoRowRect.Height),
                 StringAlignment.Near, StringAlignment.Center, true);
             Theme.DrawSwitch(g, _autoSwitchRect, _autoStartOn);
+
+            string versionLabel = L.T("LiteFinder", "轻寻") + " v" + AppVersion();
+            Theme.Text(g, versionLabel, Theme.Small,
+                _hot == "version" ? Theme.Accent : Color.FromArgb(150, 150, 156),
+                _versionRect, StringAlignment.Near, StringAlignment.Center, true);
+        }
+
+        private static string AppVersion()
+        {
+            string version = Application.ProductVersion;
+            if (string.IsNullOrEmpty(version)) version = "2.1.0";
+            int metadata = version.IndexOf('+');
+            if (metadata >= 0) version = version.Substring(0, metadata);
+            return version;
+        }
+
+        private void OpenReleases()
+        {
+            try
+            {
+                ProcessStartInfo info = new ProcessStartInfo("https://github.com/somewhater/litefinder/releases");
+                info.UseShellExecute = true;
+                Process.Start(info);
+            }
+            catch
+            {
+            }
         }
 
         private void PaintWindowBorder(Graphics g)

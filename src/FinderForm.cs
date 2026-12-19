@@ -130,6 +130,7 @@ namespace LiteFinder
         private RectangleF _logoRect;
         private RectangleF _shortcutRect;
         private RectangleF _languageRect;
+        private RectangleF _versionRect;
         private ToolStripMenuItem _trayOpenItem;
         private ToolStripMenuItem _trayExitItem;
         private RectangleF _backRect;

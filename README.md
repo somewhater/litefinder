@@ -32,6 +32,7 @@ LiteFinder keeps all of that in one place: a persistent workspace sidebar on the
 - **Tray and taskbar**: close to a small tray badge; launching again restores and raises the window.
 - **Multi-monitor safe**: maximizes on the monitor it is on, never ends up off-screen, and the tray menu opens next to the badge.
 - **No freezing on bad paths**: an offline network share or a disconnected drive never stalls the window.
+- **Version label**: the installed version sits at the bottom-left; click it to open the releases page.
 - **Portable and bilingual**: one `LiteFinder.exe`, English by default, `中 / EN` toggle in the top-right corner.
 - **Lightweight**: custom-painted GDI+ UI, no installer, no Electron/WebView, no third-party runtime.
 
@@ -40,7 +41,7 @@ LiteFinder keeps all of that in one place: a persistent workspace sidebar on the
 Get the portable build from **[GitHub Releases](https://github.com/somewhater/litefinder/releases)**.
 
 ```text
-LiteFinder-v2.0.4.zip
+LiteFinder-v2.1.0.zip
   LiteFinder.exe
   README.md / README.zh-CN.md
   LICENSE
@@ -55,7 +56,7 @@ Configuration lives in `%LOCALAPPDATA%\LiteFinder\config.json`; nothing is writt
 .\build.ps1
 ```
 
-Windows + .NET Framework 4.8 + PowerShell; Visual Studio is not required. Create a release package with `.\package.ps1 -Version 2.0.4`.
+Windows + .NET Framework 4.8 + PowerShell; Visual Studio is not required. Create a release package with `.\package.ps1 -Version 2.1.0`.
 
 ## More
 

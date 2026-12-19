@@ -148,6 +148,7 @@ namespace LiteFinder
                 return;
             }
             if (InRect(_autoRowRect, e.Location)) { _pressed = "auto"; return; }
+            if (InRect(_versionRect, e.Location)) { _pressed = "version"; return; }
             if (_hasSidebarScrollbar && InRect(_sidebarScrollTrack, e.Location))
             {
                 if (!InRect(_sidebarScrollThumb, e.Location))
@@ -253,6 +254,7 @@ namespace LiteFinder
                 else if (pressed == "copy" && InRect(_copyRect, e.Location)) CopyAddress();
                 else if (pressed == "addrIcon" && InRect(_addressIconRect, e.Location)) GoUp();
                 else if (pressed == "auto" && InRect(_autoRowRect, e.Location)) ToggleAutoStart();
+                else if (pressed == "version" && InRect(_versionRect, e.Location)) OpenReleases();
                 else if (pressed == "welcome" && InRect(_welcomeButtonRect, e.Location)) OpenWorkspacePicker();
                 else if (pressed == "retry" && InRect(_emptyButtonRect, e.Location)) Reload();
             }
@@ -419,6 +421,7 @@ namespace LiteFinder
             else if (InRect(_addressIconRect, point)) hot = "addrIcon";
             else if (InRect(_addressRect, point)) hot = "addr";
             else if (InRect(_autoRowRect, point)) hot = "auto";
+            else if (InRect(_versionRect, point)) hot = "version";
             else if (string.IsNullOrEmpty(_currentPath) && InRect(_welcomeButtonRect, point)) hot = "welcome";
             else if (_loadError != null && InRect(_emptyButtonRect, point)) hot = "retry";
             else if (_hasScrollbar && InRect(_scrollThumbRect, point)) hot = "scroll";
@@ -476,7 +479,7 @@ namespace LiteFinder
             if (string.IsNullOrEmpty(hot)) return false;
             if (hot.StartsWith("traffic", StringComparison.Ordinal)) return true;
             if (hot == "addr" || hot == "addrIcon" || hot == "open" || hot == "logo" || hot == "shortcuts" || hot == "lang" || hot == "back" ||
-                hot == "forward" || hot == "copy" || hot == "auto" ||
+                hot == "forward" || hot == "copy" || hot == "auto" || hot == "version" ||
                 hot == "welcome" || hot == "retry" || hot == "scroll") return true;
             return false;
         }
@@ -503,6 +506,8 @@ namespace LiteFinder
             else if (hot == "addrIcon") text = L.T("Parent folder", "上一级文件夹");
             else if (hot == "plus") text = L.T("Add workspace", "添加工作区");
             else if (hot == "auto") text = L.T("Launch LiteFinder at Windows sign-in", "登录 Windows 时自动启动轻寻");
+            else if (hot == "version") text = string.Format(
+                L.T("LiteFinder v{0} — open the releases page", "轻寻 v{0} — 打开发布页"), AppVersion());
             else if (hot == "scroll") text = L.T("Drag to scroll", "拖动滚动");
             else if (hot == "addr") text = L.T("Click to edit; Ctrl+C copies", "单击编辑地址，Ctrl+C 复制");
             else _toolTipKey = null;

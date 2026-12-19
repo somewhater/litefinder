@@ -32,6 +32,7 @@ Windows 资源管理器适合临时看一眼，但每天在多个文件夹之间
 - **托盘和任务栏**：关闭后收进右下角悬浮图标；再次启动或点固定任务栏图标会唤醒并置顶窗口。
 - **多屏安全**：在所在屏幕上最大化，不会跑到屏幕外；托盘菜单紧贴悬浮图标弹出。
 - **坏路径不卡死**：离线网络共享或断开的驱动器不会拖住窗口。
+- **版本号**：左下角显示当前版本，点它打开发布页。
 - **便携、双语**：单个 `LiteFinder.exe`，默认英文，右上角 `中 / EN` 随时切换。
 - **轻量**：GDI+ 自绘界面，无安装器、无 Electron/WebView、无第三方运行时。
 
@@ -40,7 +41,7 @@ Windows 资源管理器适合临时看一眼，但每天在多个文件夹之间
 从 **[GitHub Releases](https://github.com/somewhater/litefinder/releases)** 获取便携版。
 
 ```text
-LiteFinder-v2.0.4.zip
+LiteFinder-v2.1.0.zip
   LiteFinder.exe
   README.md / README.zh-CN.md
   LICENSE
@@ -55,7 +56,7 @@ LiteFinder-v2.0.4.zip
 .\build.ps1
 ```
 
-需要 Windows、.NET Framework 4.8、PowerShell；不需要 Visual Studio。打包用 `.\package.ps1 -Version 2.0.4`。
+需要 Windows、.NET Framework 4.8、PowerShell；不需要 Visual Studio。打包用 `.\package.ps1 -Version 2.1.0`。
 
 ## 更多
 

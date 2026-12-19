@@ -2,6 +2,17 @@
 
 All notable changes to LiteFinder are documented here.
 
+## [2.1.0] - 2026-12-19
+
+### Added
+
+- The installed version is shown at the bottom-left of the window. Clicking it opens the releases page.
+
+### Changed
+
+- The address bar scales with the window again: it takes a fixed share of the window width instead of a fixed size, while never reaching the window buttons, so a title area for dragging and double-click maximizing remains next to it.
+- The "Launch at startup" label at the bottom-left is larger and darker.
+
 ## [2.0.4] - 2026-12-19
 
 ### Changed

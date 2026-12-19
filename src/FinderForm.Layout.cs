@@ -46,11 +46,13 @@ namespace LiteFinder
 
             float addressX = left + 92f * s;
             float addressRight = trafficStart - 120f * s;
-            // The address bar does not stretch with the window. It is capped so
-            // that the space next to it stays a plain title area for dragging
-            // and double-click maximizing; long paths are shortened with an
-            // ellipsis instead.
-            float addressWidth = Math.Min(Math.Max(80f * s, addressRight - addressX), 460f * s);
+            float addressAvailable = Math.Max(80f * s, addressRight - addressX);
+            // The address bar takes a fixed share of the window width, so it
+            // scales with the window instead of keeping one size. It never
+            // reaches the window buttons: the space left next to it stays a
+            // plain title area for dragging and double-click maximizing, and
+            // long paths are shortened with an ellipsis.
+            float addressWidth = Math.Min(addressAvailable, Math.Max(240f * s, width * 0.4f));
             _addressRect = new RectangleF(addressX, 13f * s, addressWidth, 32f * s);
             _addressIconRect = new RectangleF(addressX + 10f * s, 13f * s + 8f * s, 16f * s, 16f * s);
             _copyRect = new RectangleF(_addressRect.Right - 32f * s, 15f * s, 28f * s, 28f * s);
@@ -58,8 +60,10 @@ namespace LiteFinder
             _languageRect = new RectangleF(trafficStart - 112f * s, 17f * s, 56f * s, 28f * s);
 
             _plusRect = RectangleF.Empty;
-            _autoRowRect = new RectangleF(8f * s, height - 46f * s, sidebarWidth - 16f * s, 34f * s);
-            _autoSwitchRect = new RectangleF(sidebarWidth - 54f * s, height - 38f * s, 34f * s, 20f * s);
+            // Sidebar footer: the startup row, then the version line below it.
+            _autoRowRect = new RectangleF(8f * s, height - 64f * s, sidebarWidth - 16f * s, 34f * s);
+            _autoSwitchRect = new RectangleF(sidebarWidth - 54f * s, height - 56f * s, 34f * s, 20f * s);
+            _versionRect = new RectangleF(20f * s, height - 28f * s, sidebarWidth - 40f * s, 22f * s);
 
             _sidebarRowsTop = 54f * s;
             _sidebarRowHeight = (int)Math.Round(34f * s);
