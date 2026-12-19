@@ -2,6 +2,12 @@
 
 All notable changes to LiteFinder are documented here.
 
+## [2.1.2] - 2026-12-19
+
+### Changed
+
+- The "Date Modified" column always shows the year, including for files of the current year: `2026-12-04 09:21` (English) or `2026/12/4 09:21` (Chinese). The "Today" and "Yesterday" abbreviations are gone.
+
 ## [2.1.1] - 2026-12-19
 
 ### Added

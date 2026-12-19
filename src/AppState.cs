@@ -407,23 +407,14 @@ namespace LiteFinder
             return text + " " + units[unit];
         }
 
+        // Always shows the year: a date without one is ambiguous when a
+        // folder mixes recent files with old ones.
         public static string Date(DateTime value)
         {
-            DateTime now = DateTime.Now;
-            DateTime today = now.Date;
-            if (L.Chinese)
-            {
-                if (value.Date == today) return "今天 " + value.ToString("HH:mm");
-                if (value.Date == today.AddDays(-1)) return "昨天 " + value.ToString("HH:mm");
-                if (value.Year == now.Year) return value.ToString("M月d日 HH:mm");
-                return value.ToString("yyyy/M/d");
-            }
-            // English output must not follow the OS locale (zh-CN would print "12月 4").
-            string time = value.ToString("HH:mm", CultureInfo.InvariantCulture);
-            if (value.Date == today) return "Today " + time;
-            if (value.Date == today.AddDays(-1)) return "Yesterday " + time;
-            if (value.Year == now.Year) return value.ToString("MMM d", CultureInfo.InvariantCulture) + " " + time;
-            return value.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+            if (L.Chinese) return value.ToString("yyyy/M/d HH:mm");
+            // Invariant culture: English output must not follow the OS locale
+            // (zh-CN would print "12月 2").
+            return value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         }
     }
 }
