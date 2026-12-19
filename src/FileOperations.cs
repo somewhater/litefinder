@@ -485,10 +485,120 @@ namespace LiteFinder
             get { return FindWindowsTerminal() != null || FindPowerShell7() != null; }
         }
 
+        private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int maxCount);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint access, bool inheritHandle, uint processId);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool GetTokenInformation(IntPtr token, int informationClass,
+            IntPtr information, int length, out int returnedLength);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern IntPtr GetSidSubAuthority(IntPtr sid, uint index);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern IntPtr GetSidSubAuthorityCount(IntPtr sid);
+
+        // Integrity level of a process token: 0x1000 Low, 0x2000 Medium,
+        // 0x3000 High, or -1 when the token cannot be read.
+        private static int TokenIntegrity(uint processId)
+        {
+            IntPtr process = OpenProcess(0x1000, false, processId);
+            if (process == IntPtr.Zero) return -1;
+            try
+            {
+                IntPtr token;
+                if (!OpenProcessToken(process, 0x0008, out token)) return -1;
+                try
+                {
+                    int size = 0;
+                    GetTokenInformation(token, 25, IntPtr.Zero, 0, out size);
+                    if (size <= 0) return -1;
+                    IntPtr buffer = Marshal.AllocHGlobal(size);
+                    try
+                    {
+                        int returned;
+                        if (!GetTokenInformation(token, 25, buffer, size, out returned)) return -1;
+                        IntPtr sid = Marshal.ReadIntPtr(buffer);
+                        byte count = Marshal.ReadByte(GetSidSubAuthorityCount(sid));
+                        if (count == 0) return -1;
+                        return Marshal.ReadInt32(GetSidSubAuthority(sid, (uint)(count - 1)));
+                    }
+                    finally
+                    {
+                        Marshal.FreeHGlobal(buffer);
+                    }
+                }
+                finally
+                {
+                    CloseHandle(token);
+                }
+            }
+            finally
+            {
+                CloseHandle(process);
+            }
+        }
+
+        // Windows Terminal keeps separate instances for elevated and normal
+        // windows. A process with a lower integrity level asking a higher one
+        // to open a window gets no window at all ("wt.exe" starts and exits
+        // silently), so that case is detected up front. Note the token's
+        // Administrators group is not a reliable signal here: a process started
+        // from an elevated parent keeps that group even at Medium integrity.
+        private static bool HasHigherIntegrityWindowsTerminal()
+        {
+            try
+            {
+                int self = TokenIntegrity((uint)Process.GetCurrentProcess().Id);
+                if (self <= 0) return false;
+                bool found = false;
+                EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
+                {
+                    StringBuilder name = new StringBuilder(64);
+                    GetClassName(hwnd, name, name.Capacity);
+                    if (name.ToString() != "CASCADIA_HOSTING_WINDOW_CLASS") return true;
+                    uint processId;
+                    GetWindowThreadProcessId(hwnd, out processId);
+                    if (processId == 0) return true;
+                    int integrity = TokenIntegrity(processId);
+                    if (integrity > self)
+                    {
+                        found = true;
+                        return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+                return found;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         // Opens the modern terminal: Windows Terminal when it is installed,
         // running PowerShell 7 when available and Windows PowerShell otherwise.
-        // On a system without Windows Terminal, PowerShell 7 opens in its own
-        // window. The menu item is only offered when either is present.
+        // When Windows Terminal cannot take a window (it is running elevated
+        // but this process is not), or it is not installed at all, the shell
+        // opens in its own console window. The menu item is only offered when
+        // either Windows Terminal or PowerShell 7 is present.
         public static void OpenTerminal(string path)
         {
             try
@@ -516,7 +626,8 @@ namespace LiteFinder
 
                 ProcessStartInfo info;
                 string terminal = FindWindowsTerminal();
-                if (terminal != null)
+                bool canUseTerminal = terminal != null && !HasHigherIntegrityWindowsTerminal();
+                if (canUseTerminal)
                 {
                     info = new ProcessStartInfo(terminal);
                     info.Arguments = "-d \"" + directory + "\" --title \"" + title + "\" \"" + shell +

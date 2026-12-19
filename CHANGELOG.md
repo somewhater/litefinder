@@ -2,6 +2,12 @@
 
 All notable changes to LiteFinder are documented here.
 
+## [2.1.5] - 2026-12-19
+
+### Fixed
+
+- "Open in Terminal" could open nothing when LiteFinder ran without administrator rights while an elevated Windows Terminal instance was already open: `wt.exe` started and exited without showing a window. LiteFinder now detects that combination and opens PowerShell 7 (or Windows PowerShell) in its own console window instead. Elevated LiteFinder, and normal sessions where the terminal runs at the same level, keep using Windows Terminal as before.
+
 ## [2.1.4] - 2026-12-19
 
 ### Fixed

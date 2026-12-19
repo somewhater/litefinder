@@ -27,7 +27,7 @@ LiteFinder keeps all of that in one place: a persistent workspace sidebar on the
 - **Workspaces in the sidebar**: keep frequent folders permanently, switch with one click.
 - **Remembers where you were**: closing/reopening the app returns to the last path.
 - **Address bar**: click to edit, or type a folder path and press Enter; new paths are added to the sidebar automatically.
-- **Native Windows operations**: real clipboard, Recycle Bin (with confirmation), rename, properties, open with, show in Explorer, open in Windows PowerShell, open in Terminal (Windows Terminal with PowerShell 7 when installed).
+- **Native Windows operations**: real clipboard, Recycle Bin (with confirmation), rename, properties, open with, show in Explorer, open in Windows PowerShell, open in Terminal (Windows Terminal with PowerShell 7; a PowerShell console when Windows Terminal cannot take a window from this process).
 - **One window, no clutter**: no pile of Explorer windows; a single workspace-oriented window.
 - **Tray and taskbar**: close to a small tray badge; launching again restores and raises the window.
 - **Multi-monitor safe**: maximizes on the monitor it is on, never ends up off-screen, and the tray menu opens next to the badge.
@@ -41,7 +41,7 @@ LiteFinder keeps all of that in one place: a persistent workspace sidebar on the
 Get the portable build from **[GitHub Releases](https://github.com/somewhater/litefinder/releases)**.
 
 ```text
-LiteFinder-v2.1.0.zip
+LiteFinder-v2.1.5.zip
   LiteFinder.exe
   README.md / README.zh-CN.md
   LICENSE
@@ -56,7 +56,7 @@ Configuration lives in `%LOCALAPPDATA%\LiteFinder\config.json`; nothing is writt
 .\build.ps1
 ```
 
-Windows + .NET Framework 4.8 + PowerShell; Visual Studio is not required. Create a release package with `.\package.ps1 -Version 2.1.0`.
+Windows + .NET Framework 4.8 + PowerShell; Visual Studio is not required. Create a release package with `.\package.ps1 -Version 2.1.5`.
 
 ## More
 
