@@ -89,11 +89,12 @@ namespace LiteFinder
 
             bool canBack = _historyIndex > 0;
             bool canForward = _historyIndex >= 0 && _historyIndex < _history.Count - 1;
-            PaintNavButton(g, _backRect, true, canBack, _hot == "back", _pressed == "back");
-            PaintNavButton(g, _forwardRect, false, canForward, _hot == "forward", _pressed == "forward");
+            PaintNavButton(g, _backRect, BackGlyph, canBack, _hot == "back", _pressed == "back");
+            PaintNavButton(g, _forwardRect, ForwardGlyph, canForward, _hot == "forward", _pressed == "forward");
+            PaintNavButton(g, _upRect, UpGlyph, !string.IsNullOrEmpty(_currentPath), _hot == "up", _pressed == "up");
 
             bool editing = _addressEditing;
-            bool addressHot = _hot == "addr" || _hot == "addrIcon" || _hot == "copy";
+            bool addressHot = _hot == "addr" || _hot == "copy";
             RectangleF address = _addressRect;
             using (SolidBrush fill = new SolidBrush(Color.White))
             {
@@ -107,14 +108,6 @@ namespace LiteFinder
                     address.Width - 1f, address.Height - 1f), 9f * s);
             }
 
-            if (_hot == "addrIcon")
-            {
-                using (SolidBrush hover = new SolidBrush(Color.FromArgb(13, 0, 0, 0)))
-                {
-                    Theme.FillRound(g, hover, new RectangleF(address.X + 6f * s, address.Y + 4f * s,
-                        24f * s, 24f * s), 6f * s);
-                }
-            }
             Theme.DrawFolder(g, _addressIconRect, false);
 
             float textLeft = address.X + 34f * s;
@@ -189,7 +182,11 @@ namespace LiteFinder
             }
         }
 
-        private void PaintNavButton(Graphics g, RectangleF rect, bool left, bool enabled, bool hot, bool pressed)
+        private static readonly string BackGlyph = "\uE72B";
+        private static readonly string ForwardGlyph = "\uE72A";
+        private static readonly string UpGlyph = "\uE74A";
+
+        private void PaintNavButton(Graphics g, RectangleF rect, string glyph, bool enabled, bool hot, bool pressed)
         {
             float s = S;
             if (enabled && (hot || pressed))
@@ -200,8 +197,8 @@ namespace LiteFinder
                         rect.Width - 2f * s, rect.Height - 2f * s));
                 }
             }
-            Color color = enabled ? Color.FromArgb(88, 88, 94) : Color.FromArgb(198, 198, 203);
-            Theme.DrawChevron(g, rect, left, color, 1.7f * s);
+            Theme.DrawGlyph(g, rect, glyph,
+                enabled ? Color.FromArgb(56, 56, 62) : Color.FromArgb(200, 200, 205), 16f * s);
         }
 
         private void PaintHeader(Graphics g)

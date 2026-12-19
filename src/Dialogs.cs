@@ -13,6 +13,7 @@ namespace LiteFinder
             { "Ctrl + L", "Edit address bar", "编辑地址栏", "Ctrl + L" },
             { "Alt + \u2190", "Back", "后退", "Alt + \u2190" },
             { "Alt + \u2192", "Forward", "前进", "Alt + \u2192" },
+            { "Alt + \u2191", "Go up one level", "上一级", "Alt + \u2191" },
             { "Enter / Double-click", "Open file or folder", "打开文件或文件夹", "Enter / 双击" },
             { "Ctrl + C", "Copy selection / current path", "复制选中项 / 当前路径", "Ctrl + C" },
             { "Ctrl + X", "Cut selection", "剪切选中项", "Ctrl + X" },

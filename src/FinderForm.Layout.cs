@@ -43,8 +43,9 @@ namespace LiteFinder
             _openRect = new RectangleF(50f * s, 12f * s, sidebarWidth - 62f * s, 30f * s);
             _backRect = new RectangleF(left + 18f * s, 14f * s, 30f * s, 30f * s);
             _forwardRect = new RectangleF(left + 52f * s, 14f * s, 30f * s, 30f * s);
+            _upRect = new RectangleF(left + 86f * s, 14f * s, 30f * s, 30f * s);
 
-            float addressX = left + 92f * s;
+            float addressX = left + 126f * s;
             float addressRight = trafficStart - 120f * s;
             float addressAvailable = Math.Max(80f * s, addressRight - addressX);
             // The address bar takes a fixed share of the window width, so it
@@ -251,6 +252,7 @@ namespace LiteFinder
             if (InRect(_languageRect, point)) return false;
             if (InRect(_backRect, point)) return false;
             if (InRect(_forwardRect, point)) return false;
+            if (InRect(_upRect, point)) return false;
             if (InRect(_addressRect, point)) return false;
             if (InRect(_copyRect, point)) return false;
             return true;

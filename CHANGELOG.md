@@ -2,6 +2,18 @@
 
 All notable changes to LiteFinder are documented here.
 
+## [2.1.1] - 2026-12-19
+
+### Added
+
+- An "up" button next to Back and Forward goes to the parent folder. `Alt+Up` does the same from the keyboard.
+
+### Changed
+
+- The Back, Forward and Up buttons use the Windows symbol font: smaller and lighter arrows instead of the large hand-drawn chevrons.
+- The folder icon inside the address bar is decorative; going up is done with the new button.
+- The address bar starts after the third navigation button.
+
 ## [2.1.0] - 2026-12-19
 
 ### Added

@@ -135,8 +135,8 @@ namespace LiteFinder
                 _pressed = "forward";
                 return;
             }
+            if (InRect(_upRect, e.Location) && !string.IsNullOrEmpty(_currentPath)) { _pressed = "up"; return; }
             if (InRect(_copyRect, e.Location)) { _pressed = "copy"; return; }
-            if (InRect(_addressIconRect, e.Location)) { _pressed = "addrIcon"; return; }
             if (InRect(_addressRect, e.Location))
             {
                 if (_addressEditing)
@@ -251,8 +251,8 @@ namespace LiteFinder
                 else if (pressed == "lang" && InRect(_languageRect, e.Location)) ToggleLanguage();
                 else if (pressed == "back" && InRect(_backRect, e.Location)) GoBack();
                 else if (pressed == "forward" && InRect(_forwardRect, e.Location)) GoForward();
+                else if (pressed == "up" && InRect(_upRect, e.Location)) GoUp();
                 else if (pressed == "copy" && InRect(_copyRect, e.Location)) CopyAddress();
-                else if (pressed == "addrIcon" && InRect(_addressIconRect, e.Location)) GoUp();
                 else if (pressed == "auto" && InRect(_autoRowRect, e.Location)) ToggleAutoStart();
                 else if (pressed == "version" && InRect(_versionRect, e.Location)) OpenReleases();
                 else if (pressed == "welcome" && InRect(_welcomeButtonRect, e.Location)) OpenWorkspacePicker();
@@ -417,8 +417,8 @@ namespace LiteFinder
             else if (InRect(_languageRect, point)) hot = "lang";
             else if (InRect(_backRect, point)) hot = "back";
             else if (InRect(_forwardRect, point)) hot = "forward";
+            else if (InRect(_upRect, point)) hot = "up";
             else if (InRect(_copyRect, point)) hot = "copy";
-            else if (InRect(_addressIconRect, point)) hot = "addrIcon";
             else if (InRect(_addressRect, point)) hot = "addr";
             else if (InRect(_autoRowRect, point)) hot = "auto";
             else if (InRect(_versionRect, point)) hot = "version";
@@ -478,8 +478,8 @@ namespace LiteFinder
             if (header >= 0) return true;
             if (string.IsNullOrEmpty(hot)) return false;
             if (hot.StartsWith("traffic", StringComparison.Ordinal)) return true;
-            if (hot == "addr" || hot == "addrIcon" || hot == "open" || hot == "logo" || hot == "shortcuts" || hot == "lang" || hot == "back" ||
-                hot == "forward" || hot == "copy" || hot == "auto" || hot == "version" ||
+            if (hot == "addr" || hot == "open" || hot == "logo" || hot == "shortcuts" || hot == "lang" || hot == "back" ||
+                hot == "forward" || hot == "up" || hot == "copy" || hot == "auto" || hot == "version" ||
                 hot == "welcome" || hot == "retry" || hot == "scroll") return true;
             return false;
         }
@@ -503,7 +503,7 @@ namespace LiteFinder
             else if (hot == "back") text = L.T("Back (Alt+Left)", "后退（Alt+←）");
             else if (hot == "forward") text = L.T("Forward (Alt+Right)", "前进（Alt+→）");
             else if (hot == "copy") text = L.T("Copy current address", "复制当前地址");
-            else if (hot == "addrIcon") text = L.T("Parent folder", "上一级文件夹");
+            else if (hot == "up") text = L.T("Up one level (Alt+Up)", "上一级（Alt+↑）");
             else if (hot == "plus") text = L.T("Add workspace", "添加工作区");
             else if (hot == "auto") text = L.T("Launch LiteFinder at Windows sign-in", "登录 Windows 时自动启动轻寻");
             else if (hot == "version") text = string.Format(
@@ -672,6 +672,11 @@ namespace LiteFinder
             if (keyData == (Keys.Alt | Keys.Right))
             {
                 GoForward();
+                return true;
+            }
+            if (keyData == (Keys.Alt | Keys.Up))
+            {
+                GoUp();
                 return true;
             }
             if (keyData == (Keys.Control | Keys.C))

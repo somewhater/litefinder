@@ -178,35 +178,64 @@ namespace LiteFinder
             return root + "\u2026";
         }
 
-        public static void DrawChevron(Graphics g, RectangleF rect, bool pointLeft, Color color, float thickness)
+        private static readonly object GlyphFontGate = new object();
+        private static readonly Dictionary<int, Font> GlyphFonts = new Dictionary<int, Font>();
+        private static string _glyphFamily;
+
+        // The Windows symbol font that carries the interface icons.
+        private static string GlyphFamily()
         {
-            using (Pen pen = new Pen(color, thickness))
+            if (_glyphFamily != null) return _glyphFamily;
+            string[] names = new string[] { "Segoe Fluent Icons", "Segoe MDL2 Assets", "Segoe UI Symbol" };
+            foreach (string name in names)
             {
-                pen.StartCap = LineCap.Round;
-                pen.EndCap = LineCap.Round;
-                pen.LineJoin = LineJoin.Round;
-                float cx = rect.Left + rect.Width / 2f;
-                float cy = rect.Top + rect.Height / 2f;
-                float h = rect.Height * 0.34f;
-                float w = h * 0.65f;
-                if (pointLeft)
+                try
                 {
-                    g.DrawLines(pen, new PointF[]
+                    using (Font test = new Font(name, 12f, FontStyle.Regular, GraphicsUnit.Pixel))
                     {
-                        new PointF(cx + w, cy - h),
-                        new PointF(cx - w, cy),
-                        new PointF(cx + w, cy + h)
-                    });
+                        if (string.Equals(test.Name, name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _glyphFamily = name;
+                            return name;
+                        }
+                    }
                 }
-                else
+                catch
                 {
-                    g.DrawLines(pen, new PointF[]
-                    {
-                        new PointF(cx - w, cy - h),
-                        new PointF(cx + w, cy),
-                        new PointF(cx - w, cy + h)
-                    });
                 }
+            }
+            _glyphFamily = SystemFonts.MessageBoxFont.Name;
+            return _glyphFamily;
+        }
+
+        private static Font GlyphFont(float size)
+        {
+            int key = (int)Math.Round(size * 10f);
+            lock (GlyphFontGate)
+            {
+                Font cached;
+                if (GlyphFonts.TryGetValue(key, out cached)) return cached;
+                Font font = new Font(GlyphFamily(), size, FontStyle.Regular, GraphicsUnit.Pixel);
+                GlyphFonts[key] = font;
+                return font;
+            }
+        }
+
+        // Draws one symbol of the icon font, optically centered in rect.
+        public static void DrawGlyph(Graphics g, RectangleF rect, string glyph, Color color, float size)
+        {
+            if (string.IsNullOrEmpty(glyph) || rect.Width <= 0f || rect.Height <= 0f) return;
+            using (SolidBrush brush = new SolidBrush(color))
+            using (StringFormat format = new StringFormat())
+            {
+                format.Alignment = StringAlignment.Center;
+                format.LineAlignment = StringAlignment.Center;
+                format.FormatFlags = StringFormatFlags.NoWrap;
+                format.Trimming = StringTrimming.None;
+                // Symbol glyphs sit above the line box; nudge them down.
+                float nudge = size * 0.17f;
+                g.DrawString(glyph, GlyphFont(size), brush,
+                    new RectangleF(rect.X, rect.Y + nudge, rect.Width, rect.Height), format);
             }
         }
 
