@@ -2,6 +2,14 @@
 
 All notable changes to LiteFinder are documented here.
 
+## [2.1.4] - 2026-12-19
+
+### Fixed
+
+- "Properties" in the file context menu opened nothing. The shell only honours the `properties` verb when invoked with `SEE_MASK_INVOKEIDLIST`, which the stock .NET launcher does not pass. The property sheet is now invoked directly and on its own thread, so it opens and the window stays responsive while it is shown.
+- Context menu rows: labels sat visibly above the row centre and above the icon because GDI centres the font's line box, not the glyphs. Labels and icons are now nudged onto the row centre.
+- In the English menu the "Delete" label no longer looks disabled: the renderer mistook it for its own shortcut hint because both read `Delete`.
+
 ## [2.1.3] - 2026-12-19
 
 ### Changed

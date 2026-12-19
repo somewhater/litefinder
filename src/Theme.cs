@@ -525,13 +525,23 @@ namespace LiteFinder
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
             ToolStripMenuItem menuItem = e.Item as ToolStripMenuItem;
+            // The shortcut label is painted through this same callback and sits
+            // in the right column. Position tells it apart from a real label:
+            // the English "Delete" row has the same text for both.
             bool shortcut = menuItem != null && menuItem.ShowShortcutKeys &&
                             !string.IsNullOrEmpty(menuItem.ShortcutKeyDisplayString) &&
-                            string.Equals(e.Text, menuItem.ShortcutKeyDisplayString, StringComparison.Ordinal);
+                            string.Equals(e.Text, menuItem.ShortcutKeyDisplayString, StringComparison.Ordinal) &&
+                            e.TextRectangle.X > e.Item.Width / 2;
             if (!e.Item.Enabled) e.TextColor = Theme.TextTertiary;
             else if (shortcut) e.TextColor = Color.FromArgb(142, 142, 148);
             else e.TextColor = Theme.TextPrimary;
             e.TextFormat |= TextFormatFlags.NoPrefix;
+            // GDI centres the font's line box, not the glyphs: with this face the
+            // characters sit visibly above the row centre and the icon next to
+            // them. Nudge the text down to the optical centre.
+            Rectangle textBounds = e.TextRectangle;
+            textBounds.Y += Px(5);
+            e.TextRectangle = textBounds;
             base.OnRenderItemText(e);
         }
 

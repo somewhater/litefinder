@@ -329,18 +329,57 @@ namespace LiteFinder
             }
         }
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct SHELLEXECUTEINFO
+        {
+            public int cbSize;
+            public uint fMask;
+            public IntPtr hwnd;
+            public string lpVerb;
+            public string lpFile;
+            public string lpParameters;
+            public string lpDirectory;
+            public int nShow;
+            public IntPtr hInstApp;
+            public IntPtr lpIDList;
+            public string lpClass;
+            public IntPtr hkeyClass;
+            public uint dwHotKey;
+            public IntPtr hIconOrMonitor;
+            public IntPtr hProcess;
+        }
+
+        private const uint SeeMaskInvokeIdList = 0x0000000C;
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool ShellExecuteEx(ref SHELLEXECUTEINFO info);
+
         public static void ShowProperties(string path)
         {
-            try
+            if (string.IsNullOrEmpty(path)) return;
+            // Process.Start with the "properties" verb does nothing: the shell
+            // only honours that verb with SEE_MASK_INVOKEIDLIST. The sheet is
+            // shown by the calling thread and blocks until it is closed, so it
+            // runs on its own thread to keep the window responsive.
+            Thread thread = new Thread(new ThreadStart(delegate
             {
-                ProcessStartInfo info = new ProcessStartInfo(path);
-                info.UseShellExecute = true;
-                info.Verb = "properties";
-                Process.Start(info);
-            }
-            catch
-            {
-            }
+                try
+                {
+                    SHELLEXECUTEINFO info = new SHELLEXECUTEINFO();
+                    info.cbSize = Marshal.SizeOf(typeof(SHELLEXECUTEINFO));
+                    info.fMask = SeeMaskInvokeIdList;
+                    info.lpVerb = "properties";
+                    info.lpFile = path;
+                    info.nShow = 5;
+                    ShellExecuteEx(ref info);
+                }
+                catch
+                {
+                }
+            }));
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
         }
 
         private static string WindowsPowerShellPath()

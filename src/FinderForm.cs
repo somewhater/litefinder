@@ -1821,8 +1821,10 @@ namespace LiteFinder
                         g.SmoothingMode = SmoothingMode.AntiAlias;
                         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        // The text labels are nudged down in the renderer; drop
+                        // the icons by the same amount so the pair lines up.
                         g.DrawImage(probe,
-                            new Rectangle((size - width) / 2, (size - height) / 2, width, height),
+                            new Rectangle((size - width) / 2, (size - height) / 2 + Px(1), width, height),
                             ink, GraphicsUnit.Pixel);
                     }
                 }
