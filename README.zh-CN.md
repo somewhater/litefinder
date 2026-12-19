@@ -40,7 +40,7 @@ Windows 资源管理器适合临时看一眼，但每天在多个文件夹之间
 从 **[GitHub Releases](https://github.com/somewhater/litefinder/releases)** 获取便携版。
 
 ```text
-LiteFinder-v2.0.3.zip
+LiteFinder-v2.0.4.zip
   LiteFinder.exe
   README.md / README.zh-CN.md
   LICENSE
@@ -55,7 +55,7 @@ LiteFinder-v2.0.3.zip
 .\build.ps1
 ```
 
-需要 Windows、.NET Framework 4.8、PowerShell；不需要 Visual Studio。打包用 `.\package.ps1 -Version 2.0.3`。
+需要 Windows、.NET Framework 4.8、PowerShell；不需要 Visual Studio。打包用 `.\package.ps1 -Version 2.0.4`。
 
 ## 更多
 

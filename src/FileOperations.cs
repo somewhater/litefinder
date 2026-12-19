@@ -457,23 +457,36 @@ namespace LiteFinder
                 // Only cheap, local existence checks may run on the UI thread.
                 if (string.IsNullOrEmpty(path) || (!Paths.IsSlowProbe(path) && !Directory.Exists(path))) return;
                 string shell = FindPowerShell7();
+                bool isPowerShell7 = shell != null;
                 if (shell == null) shell = WindowsPowerShellPath();
 
                 // A trailing backslash would escape the closing quote in the
                 // terminal's command line; "C:\." addresses a drive root safely.
                 string directory = path.EndsWith("\\", StringComparison.Ordinal) ? path + "." : path;
 
+                // Shells name their window after their own executable, which
+                // makes it hard to tell which version opened. Name it instead.
+                int major = 7;
+                if (isPowerShell7)
+                {
+                    try { major = FileVersionInfo.GetVersionInfo(shell).FileMajorPart; } catch { }
+                }
+                string title = isPowerShell7 ? "PowerShell " + major : "Windows PowerShell 5.1";
+                string setTitle = "$Host.UI.RawUI.WindowTitle = '" + title.Replace("'", "''") + "'";
+                string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(setTitle));
+
                 ProcessStartInfo info;
                 string terminal = FindWindowsTerminal();
                 if (terminal != null)
                 {
                     info = new ProcessStartInfo(terminal);
-                    info.Arguments = "-d \"" + directory + "\" \"" + shell + "\" -NoLogo";
+                    info.Arguments = "-d \"" + directory + "\" --title \"" + title + "\" \"" + shell +
+                        "\" -NoLogo -NoExit -EncodedCommand " + encoded;
                 }
                 else
                 {
                     info = new ProcessStartInfo(shell);
-                    info.Arguments = "-NoLogo";
+                    info.Arguments = "-NoLogo -NoExit -EncodedCommand " + encoded;
                 }
                 info.WorkingDirectory = path;
                 info.UseShellExecute = true;

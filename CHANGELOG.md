@@ -2,6 +2,12 @@
 
 All notable changes to LiteFinder are documented here.
 
+## [2.0.4] - 2026-12-19
+
+### Changed
+
+- The window and tab opened by "Open in Terminal" are titled after the shell they run, such as `PowerShell 7` or `Windows PowerShell 5.1`, instead of the executable path.
+
 ## [2.0.3] - 2026-12-18
 
 ### Added
