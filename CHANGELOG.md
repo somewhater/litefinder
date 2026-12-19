@@ -2,6 +2,14 @@
 
 All notable changes to LiteFinder are documented here.
 
+## [2.1.3] - 2026-12-19
+
+### Changed
+
+- Context menu icons are centred next to their text and share one visual size; symbol glyphs used to sit a few pixels off, each at its own offset.
+- Separator rules start under the text column and end at the same right margin as the shortcut text, at every scale factor.
+- Rows are slightly tighter and icons a little darker.
+
 ## [2.1.2] - 2026-12-19
 
 ### Changed

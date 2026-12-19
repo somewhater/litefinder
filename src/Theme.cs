@@ -208,7 +208,7 @@ namespace LiteFinder
             return _glyphFamily;
         }
 
-        private static Font GlyphFont(float size)
+        internal static Font GlyphFont(float size)
         {
             int key = (int)Math.Round(size * 10f);
             lock (GlyphFontGate)
@@ -471,9 +471,22 @@ namespace LiteFinder
 
     internal sealed class MacMenuRenderer : ToolStripProfessionalRenderer
     {
-        public MacMenuRenderer() : base(new MacColorTable())
+        private readonly Func<float> _scale;
+
+        public MacMenuRenderer(Func<float> scale)
+            : base(new MacColorTable())
         {
+            _scale = scale;
             RoundedEdges = false;
+        }
+
+        // Insets follow the window's DPI; fixed pixel values drift out of line
+        // with the text column on scaled displays.
+        private int Px(float value)
+        {
+            float scale = _scale == null ? 1f : _scale();
+            if (scale <= 0.1f) scale = 1f;
+            return (int)Math.Round(value * scale);
         }
 
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
@@ -497,9 +510,12 @@ namespace LiteFinder
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
             if (!e.Item.Selected || !e.Item.Enabled) return;
-            Rectangle bounds = new Rectangle(5, 1, e.Item.Width - 10, e.Item.Height - 2);
+            int inset = Px(4);
+            float radius = 7f * (_scale == null ? 1f : _scale());
+            Rectangle bounds = new Rectangle(inset, 1, e.Item.Width - inset * 2, e.Item.Height - 2);
+            if (bounds.Width <= 0 || bounds.Height <= 0) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = Theme.Round(bounds, 7f))
+            using (GraphicsPath path = Theme.Round(bounds, radius))
             using (SolidBrush brush = new SolidBrush(Color.FromArgb(26, Theme.Accent)))
             {
                 e.Graphics.FillPath(brush, path);
@@ -534,10 +550,14 @@ namespace LiteFinder
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
         {
             int y = e.Item.Height / 2;
-            int left = 34;
+            // The rule starts under the text column, past the icons, and ends
+            // inside the same right margin as the shortcut text.
+            int left = Px(35);
+            int right = e.Item.Width - Px(14);
+            if (right - left < 8) return;
             using (Pen pen = new Pen(Color.FromArgb(233, 233, 238), 1f))
             {
-                e.Graphics.DrawLine(pen, left, y, e.Item.Width - 18, y);
+                e.Graphics.DrawLine(pen, left, y, right, y);
             }
         }
 

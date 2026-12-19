@@ -95,7 +95,6 @@ namespace LiteFinder
 
         private Bitmap _appIconLarge;
         private Icon _windowIcon;
-        private Font _menuIconFont;
         private readonly Dictionary<string, Image> _menuIcons = new Dictionary<string, Image>(StringComparer.Ordinal);
         private static readonly Dictionary<string, string> MenuGlyphs = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -427,7 +426,6 @@ namespace LiteFinder
             if (_toolTip != null) _toolTip.Dispose();
             if (_trayBadge != null) _trayBadge.Dispose();
             if (_trayMenu != null) _trayMenu.Dispose();
-            if (_menuIconFont != null) _menuIconFont.Dispose();
             foreach (Image icon in _menuIcons.Values)
             {
                 if (icon != null) icon.Dispose();
@@ -523,7 +521,7 @@ namespace LiteFinder
             _notify.MouseClick += NotifyMouseClick;
 
             _trayMenu = new MacContextMenuStrip();
-            _trayMenu.Renderer = new MacMenuRenderer();
+            _trayMenu.Renderer = new MacMenuRenderer(delegate { return S; });
             _trayMenu.Font = Theme.MenuFont;
             _trayMenu.Padding = new Padding(6, 6, 6, 6);
             _trayMenu.ShowImageMargin = true;
@@ -1766,7 +1764,7 @@ namespace LiteFinder
         {
             ToolStripMenuItem item = new ToolStripMenuItem(text);
             item.Font = Theme.MenuFont;
-            item.Padding = new Padding(Px(10), Px(6), Px(14), Px(6));
+            item.Padding = new Padding(Px(10), Px(5), Px(14), Px(5));
             item.ShowShortcutKeys = true;
             item.ImageAlign = ContentAlignment.MiddleLeft;
             item.TextAlign = ContentAlignment.MiddleLeft;
@@ -1786,52 +1784,80 @@ namespace LiteFinder
         {
             string glyph;
             if (!MenuGlyphs.TryGetValue(kind, out glyph)) return null;
-            Image cached;
-            if (_menuIcons.TryGetValue(kind, out cached)) return cached;
-
             int size = Math.Max(12, Px(18));
-            Bitmap bitmap = new Bitmap(size, size);
-            using (Graphics graphics = Graphics.FromImage(bitmap))
+            string key = kind + "@" + size;
+            Image cached;
+            if (_menuIcons.TryGetValue(key, out cached)) return cached;
+
+            Bitmap bitmap = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            // Symbol fonts place every glyph at its own offset and size, which
+            // left icons off-centre next to their text. Render the glyph on a
+            // large probe, then scale its actual ink into the centre of the cell.
+            using (Bitmap probe = new Bitmap(size * 4, size * 4, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
             {
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                if (_menuIconFont == null) _menuIconFont = CreateMenuIconFont(size);
-                using (SolidBrush brush = new SolidBrush(Color.FromArgb(92, 92, 98)))
-                using (StringFormat format = new StringFormat())
+                using (Graphics probeGraphics = Graphics.FromImage(probe))
                 {
-                    format.Alignment = StringAlignment.Center;
-                    format.LineAlignment = StringAlignment.Center;
-                    float offset = size * 0.15f;
-                    graphics.DrawString(glyph, _menuIconFont, brush,
-                        new RectangleF(0, offset, size, size), format);
+                    probeGraphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    using (SolidBrush brush = new SolidBrush(Color.FromArgb(60, 60, 66)))
+                    using (StringFormat format = new StringFormat())
+                    {
+                        format.Alignment = StringAlignment.Center;
+                        format.LineAlignment = StringAlignment.Center;
+                        probeGraphics.DrawString(glyph, Theme.GlyphFont(96f), brush,
+                            new RectangleF(0f, 0f, probe.Width, probe.Height), format);
+                    }
+                }
+                Rectangle ink = FindInkBounds(probe);
+                if (ink.Width > 0 && ink.Height > 0)
+                {
+                    // The longer side of every icon gets the same length, so the
+                    // set has one visual weight.
+                    float target = size * 0.68f;
+                    float scale = Math.Min(target / ink.Width, target / ink.Height);
+                    int width = Math.Max(1, (int)Math.Round(ink.Width * scale));
+                    int height = Math.Max(1, (int)Math.Round(ink.Height * scale));
+                    using (Graphics g = Graphics.FromImage(bitmap))
+                    {
+                        g.SmoothingMode = SmoothingMode.AntiAlias;
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        g.DrawImage(probe,
+                            new Rectangle((size - width) / 2, (size - height) / 2, width, height),
+                            ink, GraphicsUnit.Pixel);
+                    }
                 }
             }
-            _menuIcons[kind] = bitmap;
+            _menuIcons[key] = bitmap;
             return bitmap;
         }
 
-        private static Font CreateMenuIconFont(int size)
+        private static Rectangle FindInkBounds(Bitmap bitmap)
         {
-            string[] names = new string[] { "Segoe Fluent Icons", "Segoe MDL2 Assets", "Segoe UI Symbol" };
-            foreach (string name in names)
+            int left = bitmap.Width;
+            int top = bitmap.Height;
+            int right = -1;
+            int bottom = -1;
+            for (int y = 0; y < bitmap.Height; y++)
             {
-                try
+                for (int x = 0; x < bitmap.Width; x++)
                 {
-                    Font font = new Font(name, size * 0.82f, FontStyle.Regular, GraphicsUnit.Pixel);
-                    if (string.Equals(font.Name, name, StringComparison.OrdinalIgnoreCase)) return font;
-                    font.Dispose();
-                }
-                catch
-                {
+                    if (bitmap.GetPixel(x, y).A > 24)
+                    {
+                        if (x < left) left = x;
+                        if (x > right) right = x;
+                        if (y < top) top = y;
+                        if (y > bottom) bottom = y;
+                    }
                 }
             }
-            return new Font("Microsoft YaHei UI", size * 0.72f, FontStyle.Regular, GraphicsUnit.Pixel);
+            if (right < left || bottom < top) return Rectangle.Empty;
+            return Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
         }
 
         private ContextMenuStrip BuildMenu(ToolStripItem[] items)
         {
             ContextMenuStrip menu = new MacContextMenuStrip();
-            menu.Renderer = new MacMenuRenderer();
+            menu.Renderer = new MacMenuRenderer(delegate { return S; });
             menu.Font = Theme.MenuFont;
             menu.ShowImageMargin = true;
             menu.ShowCheckMargin = false;
